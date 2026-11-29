@@ -1,48 +1,80 @@
 # Beat Sheet Contract & Comprehension Eval Rubric
 
-## 1. Lightweight Narrative Beat Sheet Template (`BEAT_SHEET.md`)
+## 1. Lightweight Narrative Plan Contract (`narrative-plan.yaml` or `BEAT_SHEET.md`)
 
-Write this compact contract before authoring TSX. A beat is one unit of cognitive progress (usually 1–2 Joplo steps; a silent observation window is an explicit sub-beat).
+Write this compact author artifact before TSX. Keep it out of the viewer's way unless requested; never force upfront viewer questionnaires.
 
-```markdown
-# <Work Title> · Beat Sheet
-
-- **One-Sentence Takeaway**: <观众看完能自己复述的一句话结论>
-- **Audience & Prior**: <目标受众是谁，默认他们知道什么、不知道什么>
-- **Misconception to Prevent**: <最容易误解成什么（例如：误以为 KV Cache 缓存的是最终回答文本）>
-- **ABT Spine**:
-  - **AND**: <共同背景与已知前提>
-  - **BUT**: <核心矛盾、代价或反常现象>
-  - **THEREFORE**: <引入的核心机制及它带来的新权衡>
-- **Running Concrete Specimen**: <贯穿全片的唯一具象例子，及它的 motion keys>
-- **Facts vs Illustrative Boundary**: <哪些是真实定律/引用，哪些是示意比例>
-
-## Beats
-
-| Beat | Chapter | Purpose | Prior → New Insight | Stage Action & Conserved Keys | Silence / Pacing |
-|---|---|---|---|---|---|
-| B01 | hook | Hook / Conflict | 知道逐词生成 → 意识到“回头看全文”有重复计算疑问 | `tok_0..3` 逐个上轨，框选历史序列 | 6s · 提问开场 |
-| B02 | waste | Problem | 模糊觉得费算力 → 亲眼看到无缓存时历史词被一遍遍重算 | 无缓存模式：每生 1 词，红色脉冲重扫全部 `tok_0..t`；算力条阶梯暴涨 | 9s · 慢放两轮对比 |
-| B03 | extract | Mechanism 1 | 以为只能重算 → 看到因果注意力中历史 K、V 固定不变可抽离保存 | `tok_0..3` 抽出 `kv_0..3` 飞入右侧显存槽锁定 | 8s + **2.2s `narrate(false)` 观察留白** |
-| B04 | reuse | Mechanism 2 | 知道存下来了 → 看懂下一轮只算新词 K/V 并直接读取静止的历史缓存 | 新词 `tok_4` 单独进计算台产出 `kv_4` 入槽；`Q_4` 读取静止的 `kv_0..3` | 10s + **2.4s `narrate(false)` 观察留白** |
-| B05 | tradeoff | Implication | 以为免费加速 → 看到上下文拉长时算力省下但显存线性膨胀 | 算力条压低（绿）与显存槽暴涨（琥珀/红）同屏联动 | 12s · 慢放量纲反转 |
-| B06 | closure | Payoff | 零散印象 → 收束“用显存空间换少算重复历史”并可暂停亲手试长度 | 拉远全景，问题签翻为 ✓ 答案，开放 `512 / 8K / 64K` 长度切换 | 8s · 回收开头 |
+```yaml
+narrative:
+  version: "0.1"
+  task_type: concept_explanation # | product_feature | code_review | option_comparison
+  goal: "观众能预测固定已训练 block 下增加循环次数是否自动新增参数"
+  audience:
+    role: "理解基础 Transformer 的工程师"
+    assumed_known: [transformer_block, hidden_state]
+    misconceptions: ["每次循环都会创建新参数"]
+  source_refs:
+    - { id: geiping_2025, title: "Geiping et al. (2025) Recurrent Depth", url: "https://arxiv.org/abs/2502.05171" }
+  claims:
+    - id: C1
+      kind: source_fact # source_fact | observed_execution | inference | proposal | illustrative_model | unknown
+      importance: critical
+      text: "该 recurrent-depth 架构通过重复调用同一共享计算块增加计算深度，而不因循环次数增加自动新增块参数"
+      source_refs: [geiping_2025]
+      conditions: ["针对所引用的 recurrent-depth 架构，非所有循环模型统一实现"]
+      verification_status: verified
+  concepts:
+    - { id: recurrent_block, requires: [transformer_block, hidden_state] }
+  scenes:
+    - id: S1
+      goal: "建立固定深度基线与循环结构的对照"
+      checkpoint: true
+      beats:
+        - id: B1
+          cognitive_task: compare
+          claim_ids: [C1]
+          requires: [transformer_block, hidden_state]
+          introduce: [recurrent_block]
+          primary_focus: shared_block
+          retain_entities: [input, hidden_state]
+          state_delta: "同一共享 block 被连续调用第 1、2、3 次"
+          pacing: { mode: auto_with_hold, density: medium }
+          evidence_kind: illustrative_model
+  losses:
+    - item: "具体训练策略与 KV cache 工程细节"
+      disposition: deferred
+      reason: "非本章核心目标"
+      impact: "不可据此推断真实延迟或显存开销"
+      mainline_cue: "第 5 场景显式声明"
+  validation:
+    - claim_id: C1
+      method: prediction # recognition | explanation | prediction | transfer
+      prompt: "固定已训练 block，增加调用次数会自动新增其权重参数吗？"
+      expected: "不会；但计算量和推理延迟仍可能增加。"
 ```
 
-## 2. Comprehension Eval & 7-Dimension Self-Audit
+## 2. Quality Gates, 0/1/2 Rubric & Optional Comprehension Verification
 
-Evaluate every explainer on two levels:
+### A. P0 Hard Release Gates (All 7 Must Pass; P1 Scores Never Offset P0 Failures)
+1. **Zero critical factual errors or misleading visuals** (no fabricated curves, unverified claims stated as fact, or deceptive animations).
+2. **Every critical claim's conditions, risks, and sources are covered or marked explicitly `unknown`** (block release if missing evidence breaks a core conclusion).
+3. **Zero unrecoverable mainline prerequisite gaps** (skipping optional branches leaves the mainline intact).
+4. **Key states and deltas are observable, paused-readable, and replayable** (formulas/errors remain readable after narration).
+5. **Mock / simulated / illustrative models are visibly and verbally distinct from observed real execution**.
+6. **Spoken narration, on-stage labels, and visual changes stay consistent in timing and meaning**.
+7. **Existing playback, exploration, feedback, and export behavior remain intact**.
 
-### A. Three Audience Comprehension Checks (Must Be Answerable from the Piece Alone)
-1. **Mechanism Recall**: Can a viewer state in one sentence *what* is stored/transformed and *why* it works?
-2. **Misconception Trap**: Can a viewer explain why the most common wrong mental model is false based on what they saw on screen?
-3. **Transfer Question**: Given a new boundary condition (for example, *"如果把上下文从 2K 扩到 128K，先爆的是单步重复算力还是显存？"*), does the visual model make the answer obvious?
+### B. Optional Comprehension Verification (Never Block Mainline)
+Provide at least one low-cost observable verification prompt across four levels (`recognition → explanation → prediction → transfer`) with expected answer and source link:
+1. **Explanation / Mechanism Recall**: Can a viewer state *what* changes vs *what* stays invariant, and *why*?
+2. **Misconception Trap**: Can a viewer reject the primary misconception using visual evidence from the stage?
+3. **Prediction / Transfer**: Given a new boundary condition or parameter change, can the viewer predict the outcome AND name what remains unverified?
+Mark unverified audience mastery as `unknown`; never infer comprehension from dwell time or clicks.
 
-### B. 7-Dimension Director Rubric (100 pts)
-- **Factual & Boundary Accuracy (20%)** — Zero fabricated claims; illustrative numbers labeled; simplifications explicitly scoped.
-- **Causal Coherence / ABT Flow (20%)** — Beats link via `因为 / 但是 / 所以`; zero unmotivated jumps or orphan concepts.
-- **Cognitive Load Efficiency (20%)** — Progressive scaffolding, one running specimen, direct labels, zero stage-subtitle text duplication.
-- **Spatial-Kinetic Effectiveness (15%)** — Muted `--sheet` frames still communicate mechanism through conserved `motion` objects and stillness contrast.
-- **Focal Hierarchy (10%)** — Single visual center per beat; camera framing (`~16:10` clusters) keeps text legible and clear of host overlays.
-- **Rhythm & Silence Choreography (10%)** — Deliberate `narrate(false)` observation windows on key animations; zero red `CUT` or dead `STILL` defects in `--film --chain`.
-- **Takeaway Closure (5%)** — Opening question answered on stage; optional pause-and-explore control works cleanly.
+### C. P1 Evidence Rubric (0 = Missing/Wrong · 1 = Partial · 2 = Met; Cite Scene/Beat)
+- **Narrative Goal & Audience Fit** (`0/1/2`): Observable behavior goal, matched prior knowledge, no unmotivated jargon.
+- **Single-Focus & Causal Continuity** (`0/1/2`): One visual locus per beat, conserved object identity across scenes.
+- **Cognitive Pacing & Silence** (`0/1/2`): Density-adjusted holds, `narrate(false)` observation windows, zero unintended `CUT`/`STILL`.
+- **Visual Semantics & Accessibility** (`0/1/2`): Muted `--sheet` legibility, persistent labels/units/scales, color never sole channel.
+- **Epistemic Honesty & Source Traceability** (`0/1/2`): Simplifications fenced, cache upgrades explicit,回源路径可达.
+- **Verification Usefulness** (`0/1/2`): Optional prompt tests real causal understanding rather than rote term memorization.

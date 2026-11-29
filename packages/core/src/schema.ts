@@ -173,6 +173,29 @@ export const Cue = z.strictObject({ kind: z.enum(CUE_KINDS), targets: z.array(z.
 export const CALLOUT_SIDES = ['top', 'right', 'bottom', 'left'] as const;
 export const Callout = z.strictObject({ target: z.string().min(1), text: z.string().min(1), side: z.enum(CALLOUT_SIDES).optional() });
 
+export const EVIDENCE_KINDS = ['source_fact', 'observed_execution', 'inference', 'proposal', 'illustrative_model', 'unknown'] as const;
+export const TEST_STATUSES = ['passed', 'failed', 'not_run'] as const;
+export const ContextRefsSchema = z.strictObject({
+  evidence: z.array(Id).optional(),
+});
+export const AudienceSourceSchema = z.strictObject({
+  title: z.string().min(1),
+  url: z.string().regex(/^https?:\/\/\S+$/, 'Context source url must start with http:// or https://').optional(),
+  citation: z.string().min(1).optional(),
+});
+export const AudienceEvidenceSchema = z.strictObject({
+  statement: z.string().min(1),
+  kind: z.enum(EVIDENCE_KINDS),
+  sourceRefs: z.array(Id).optional(),
+  conditions: z.array(z.string().min(1)).optional(),
+  testStatus: z.enum(TEST_STATUSES).optional(),
+  unknowns: z.array(z.string().min(1)).optional(),
+});
+export const AudienceContextSchema = z.strictObject({
+  sources: z.record(Id, AudienceSourceSchema).optional(),
+  evidence: z.record(Id, AudienceEvidenceSchema).optional(),
+});
+
 export const MediaSnapshot = z.record(z.string(), z.strictObject({
   plugin: z.string().min(1), resource: z.string().min(1), offsetMs: z.number().nonnegative(), startOffsetMs: z.number().nonnegative().optional(),
   startDelayMs: z.number().min(0).max(60000).optional(), delayRemainingMs: z.number().min(0).max(60000).optional(), startEventId: z.string().min(1).optional(), duck: z.boolean().optional(), maxRetiring: z.number().int().min(0).max(32).optional(),
@@ -233,6 +256,8 @@ export const Step = z.strictObject({
   holdFor: z.strictObject({ kind: z.enum(['voice', 'audio']), audio: z.string().regex(/^joplo-resource:[a-z0-9-]+$/).optional(), padMs: z.number().finite().min(0).max(30000), durationMs: z.number().finite().positive().optional(), durationKey: z.string().min(1).optional() }).refine(h => h.kind === 'audio' ? !!h.audio : h.audio === undefined, 'audio-derived hold requires exactly its audio reference').refine(h => (h.durationMs === undefined) === (h.durationKey === undefined), 'measured duration requires a matching identity').optional(),
   /** System-step lead before commit, in milliseconds. */
   systemLead: z.number().int().min(0).max(30_000).optional(),
+  /** Public audience context references for this step. */
+  context: ContextRefsSchema.optional(),
   source: Source,
 });
 
@@ -261,6 +286,8 @@ export const Scenario = z.strictObject({
   }),
   steps: z.array(Step).default([]),
   expected: z.string().default(''),
+  /** Public audience context references applying across this scenario. */
+  context: ContextRefsSchema.optional(),
   source: Source,
 });
 
@@ -341,6 +368,8 @@ export const Work = z.strictObject({
   /** 层级（视角）：键 → 标题与这一层自己的画面（完全独立的页面）。演示信息，发布站保留。 */
   /** icon：作者显式选的预设图标（层级标签用）；不写时由 layersOf 按视口补默认。 */
   layers: z.record(Id, z.strictObject({ title: z.string().min(1), sceneId: Qid, role: Id.optional(), icon: z.enum(LAYER_ICONS).optional() })).default({}),
+  /** Public viewer-facing sources, evidence claims, and concept definitions. */
+  context: AudienceContextSchema.optional(),
   source: Source,
 });
 
@@ -479,3 +508,9 @@ export type Callout = z.infer<typeof Callout>;
 export type VoiceConfig = z.infer<typeof VoiceConfig>;
 export type VoiceIndex = z.infer<typeof VoiceIndex>;
 export type ContentI18nIR = z.infer<typeof ContentI18nSchema>;
+export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
+export type TestStatus = (typeof TEST_STATUSES)[number];
+export type ContextRefs = z.infer<typeof ContextRefsSchema>;
+export type AudienceSource = z.infer<typeof AudienceSourceSchema>;
+export type AudienceEvidence = z.infer<typeof AudienceEvidenceSchema>;
+export type AudienceContext = z.infer<typeof AudienceContextSchema>;

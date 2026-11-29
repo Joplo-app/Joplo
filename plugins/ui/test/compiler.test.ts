@@ -2,10 +2,11 @@ import { replay } from '@joplo-app/core';
 import { $, callout, flow, highlight, shot, spotlight } from '@joplo-app/kit';
 import { Fragment } from '@joplo-app/kit/node';
 import { describe, expect, it } from 'vitest';
-import { Arrow, Board, Box, Compare, Image } from '../src/plugin.ts';
+import { Arrow, Board, Box, Compare, DataCard, DataTable, Image, Table } from '../src/plugin.ts';
 import { build, h, scenario } from './fixture.ts';
 
 const errors = (tree: ReturnType<typeof h>) => build(tree).diagnostics.filter(d => d.severity === 'error').map(d => d.code);
+const warnings = (tree: ReturnType<typeof h>) => build(tree).diagnostics.filter(d => d.severity === 'warning').map(d => d.code);
 
 describe('Compare validation', () => {
   const side = (value: string) => h(Compare.Side, { value, label: value });
@@ -49,4 +50,29 @@ describe('Image.Region validation and focus', () => {
 it('keeps self-loop references on the same board', () => {
   expect(errors(h(Board, {}, h(Box, { id: 'job' }), h(Arrow, { from: 'job', to: 'job' })))).toEqual([]);
   expect(errors(h(Board, {}, h(Arrow, { from: 'absent', to: 'absent' })))).toContain('ARROW_TARGET_UNKNOWN');
+});
+
+describe('UI data component empty-data diagnostics', () => {
+  it('warns on wrong rows prop or missing columns/value for DataTable, Table, and DataCard', () => {
+    expect(warnings(h(DataTable, { rows: [{ id: 1 }], columns: [{ accessor: 'id', title: 'ID' }] }))).toContain('UI_DATA_MISSING');
+    expect(warnings(h(DataTable, { records: [{ id: 1 }] }))).toContain('UI_DATA_MISSING');
+    expect(warnings(h(DataTable, { records: 'not-array', columns: [] }))).toEqual(expect.arrayContaining(['UI_DATA_SHAPE']));
+    expect(warnings(h(Table, { rows: [['a']] }))).toContain('UI_DATA_MISSING');
+    expect(warnings(h(Table, { data: { rows: [['a']] } }))).toContain('UI_DATA_SHAPE');
+    expect(warnings(h(Table, {}))).toContain('UI_DATA_MISSING');
+    expect(warnings(h(DataCard, { rows: [{ label: 'x' }] }))).toContain('UI_DATA_MISSING');
+    expect(warnings(h(DataCard, { value: ['not-an-object'] }))).toContain('UI_DATA_SHAPE');
+  });
+
+  it('allows valid records, empty arrays, fetching state, legacy DataTable data, Table children, and state bindings', () => {
+    expect(warnings(h(DataTable, { records: [], columns: [{ accessor: 'id', title: 'ID' }] }))).toEqual([]);
+    expect(warnings(h(DataTable, { data: [{ id: 1 }], columns: [{ accessor: 'id', title: 'ID' }] }))).toEqual([]);
+    expect(warnings(h(DataTable, { fetching: true, columns: [{ accessor: 'id', title: 'ID' }] }))).toEqual([]);
+    expect(warnings(h(DataTable, { records: $.data.items, columns: [{ accessor: 'id', title: 'ID' }] }))).toEqual([]);
+    expect(warnings(h(Table, { data: { head: ['A'], body: [['1']] } }))).toEqual([]);
+    expect(warnings(h(Table, { data: $.data.table }))).toEqual([]);
+    expect(warnings(h(Table, {}, h(Table.Tbody, {}, h(Table.Tr, {}, h(Table.Td, {}, 'ok')))))).toEqual([]);
+    expect(warnings(h(DataCard, { title: 'Order', value: { status: 'paid' } }))).toEqual([]);
+    expect(warnings(h(DataCard, { title: 'Order', value: $.data.order }))).toEqual([]);
+  });
 });

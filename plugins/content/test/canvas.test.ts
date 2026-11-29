@@ -260,3 +260,28 @@ it('explicit identical sequences get distinct deterministic identities while ord
  const ids=r.project!.scenarios['f.a.one']!.steps.map(s=>(s.ext?.content as any).scenes['f.a~world'].camera.sequenceId);
  expect(ids).toEqual([1,1,3]);
 });
+
+describe('MOTION_WITHOUT_SURFACE', () => {
+  it('warns when motion or enter is used outside Canvas/ItemTrack and stays quiet inside Canvas', () => {
+    const bare = work({
+      title: 'Bare', summary: 'No canvas wrapper',
+      stage: h('div', { id: 'root' }, h('div', { id: 'dot', motion: 'probe', enter: 'fade' }, '●')),
+      scenarios: { s: flow('Move').system('Step 1', set($.ui.n, 1)) },
+    });
+    const src: AuthoringProject = {
+      root: '/p',
+      config: { ...config({ name: 'T', home: '/' }), ...F('joplo.config.ts') },
+      layouts: {},
+      routes: {},
+      features: {},
+      works: { bare: { ...bare, ...F('works/bare.tsx') } },
+    };
+    const r = compile(src, 'dev');
+    expect(r.diagnostics.filter((d) => d.code === 'MOTION_WITHOUT_SURFACE')).toHaveLength(1);
+    expect(r.diagnostics.find((d) => d.code === 'MOTION_WITHOUT_SURFACE')?.severity).toBe('warning');
+
+    // Inside Canvas (the default fixture), motion="tok_0" produces zero MOTION_WITHOUT_SURFACE warnings
+    const wrapped = build({ one: flow('One', { start: '/' }).system('Step 1', set($.ui.n, 1)) });
+    expect(wrapped.diagnostics.filter((d) => d.code === 'MOTION_WITHOUT_SURFACE')).toEqual([]);
+  });
+});

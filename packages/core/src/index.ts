@@ -31,3 +31,4 @@ export { nodeResourceIds, resolveResourceProps, mediaAt, advanceMedia, mediaReso
 export { projectThemes } from './themes.ts';
 
 export * from './playground.ts';
+export * from './context.ts';

@@ -1,0 +1,242 @@
+narrative:
+  version: "0.1"
+  task_type: concept_explanation
+  medium_intake:
+    chosen: interactive_joplo
+    rationale: "需要用同一固定共享计算块反复迭代的状态演进与‘参数不变 vs 计算深度增长’对照，并支持观众暂停切换循环次数验证直觉。"
+  goal: "观众能区分循环计算深度、共享块权重参数量与输出 token 数，预测固定已训练 block 增加调用次数不会新增参数，并指出真实延迟与收益的非单调限制。"
+  audience:
+    role: "理解基础 Transformer 结构（block 与 hidden state）的工程师或研究者"
+    assumed_known: [transformer_block, hidden_state, test_time_compute]
+    misconceptions:
+      - "每次循环都会创建新的一组模型权重参数"
+      - "增加循环次数必然单调提升准确率"
+      - "隐状态迭代等同于可直接读取的自然语言思维链"
+    time_budget_sec: 150
+  source_refs:
+    - id: geiping_2025
+      title: "Geiping et al. (2025), Scaling up Test-Time Compute with Latent Reasoning: A Recurrent Depth Approach"
+      url: "https://arxiv.org/abs/2502.05171"
+      scope: "特定 recurrent-depth 架构；不代表所有 Loop Transformer 或全部 LLM 的统一实现"
+  claims:
+    - id: C1
+      kind: source_fact
+      importance: critical
+      text: "所引用 recurrent-depth 架构通过重复调用同一个共享 recurrent block（R_θ）在潜空间增加测试时计算深度。"
+      source_refs: [geiping_2025]
+      conditions: ["限定于 Geiping et al. (2025) 提出的 Prelude → Recurrent Block × r → Coda 结构"]
+      uncertainty: "不同循环架构在层划分与门控细节上存在差异"
+      covered_by: [S1, S2, S3]
+      verification_status: verified
+    - id: C2
+      kind: source_fact
+      importance: critical
+      text: "固定已训练的共享 block 后，增加循环调用次数 r 会增加计算次数与状态更新，但不会自动新增该 block 的权重参数 θ。"
+      source_refs: [geiping_2025]
+      conditions: ["推理阶段复用同一组已训练权重 θ；不改变网络结构"]
+      uncertainty: "无（结构不变量）"
+      covered_by: [S3, S4, S6]
+      verification_status: verified
+    - id: C3
+      kind: source_fact
+      importance: critical
+      text: "计算深度（循环次数 r）、模型参数量（|θ|）与显式输出 token 数是三个独立维度，不可混为一谈。"
+      source_refs: [geiping_2025]
+      conditions: ["单次 token 生成步内的潜空间迭代"]
+      uncertainty: "输出 token 长度与任务和采样策略相关"
+      covered_by: [S4]
+      verification_status: verified
+    - id: C4
+      kind: source_fact
+      importance: critical
+      text: "增加额外循环计算不保证在所有任务上单调改善，且真实延迟、显存、KV cache 与停止条件取决于具体工程实现。"
+      source_refs: [geiping_2025]
+      conditions: ["演示未采集特定硬件下的实测吞吐或准确率曲线"]
+      uncertainty: "不同硬件、batch size、KV cache 复用方案与停止条件导致开销差异显著"
+      covered_by: [S5]
+      verification_status: verified
+    - id: C5
+      kind: illustrative_model
+      importance: high
+      text: "画面中的状态标签 s_0 → s_1 → s_2 → s_3 与相对深度条仅用于表达结构更新，不代表可直接读取的真实 hidden state 语义或性能基准。"
+      source_refs: [geiping_2025]
+      conditions: ["教学结构示意，非真实模型内部激活可视化"]
+      uncertainty: "不可由示意图推断具体准确率数值"
+      covered_by: [S2, S3, S5]
+      verification_status: illustrative_only
+  concepts:
+    - id: fixed_depth_baseline
+      requires: [transformer_block]
+    - id: param_vs_state
+      requires: [transformer_block, hidden_state]
+    - id: shared_recurrent_block
+      requires: [fixed_depth_baseline, param_vs_state]
+    - id: depth_param_token_separation
+      requires: [shared_recurrent_block]
+    - id: recurrent_limits
+      requires: [depth_param_token_separation]
+  scenes:
+    - id: S1
+      slice_key: problem
+      goal: "建立固定深度基线与“为何希望按需投入更多计算”的问题"
+      checkpoint: true
+      beats:
+        - id: B1
+          cognitive_task: orient
+          claim_ids: [C1]
+          requires: [transformer_block]
+          introduce: [fixed_depth_baseline]
+          primary_focus: stack_baseline
+          retain_entities: [input_x, stack_baseline]
+          state_delta: "展示固定深度基线（单次穿越 Prelude → Core → Coda）"
+          pacing: { mode: auto_with_hold, density: low }
+          evidence_kind: illustrative_model
+        - id: B2
+          cognitive_task: frame_problem
+          claim_ids: [C1]
+          requires: [fixed_depth_baseline]
+          introduce: []
+          primary_focus: compute_tension
+          retain_entities: [input_x, stack_baseline]
+          state_delta: "引出问题：不扩容模型权重，如何增加单步计算深度"
+          pacing: { mode: auto_with_hold, density: low }
+          evidence_kind: source_fact
+    - id: S2
+      slice_key: objects
+      goal: "建立最小真实对象，严格区分不变的块参数 θ 与变化的隐状态 s_t"
+      checkpoint: true
+      beats:
+        - id: B3
+          cognitive_task: anchor_objects
+          claim_ids: [C1, C5]
+          requires: [hidden_state]
+          introduce: [param_vs_state]
+          primary_focus: block_shared
+          retain_entities: [input_x, block_shared, state_token]
+          state_delta: "标出共享参数块 R_θ（锁定不动）与可迭代隐状态 s_0（示意）"
+          pacing: { mode: auto_with_hold, density: medium }
+          evidence_kind: illustrative_model
+    - id: S3
+      slice_key: mechanism
+      goal: "暴露共享计算块第 1、2、3 次循环调用：状态与计数变化，参数身份不变"
+      checkpoint: true
+      beats:
+        - id: B4
+          cognitive_task: trace_step
+          claim_ids: [C1, C2, C5]
+          requires: [param_vs_state]
+          introduce: [shared_recurrent_block]
+          primary_focus: block_shared
+          retain_entities: [block_shared, param_lock, state_token]
+          state_delta: "第 1 次调用：s_0 经 R_θ 生成 s_1（t = 1）"
+          pacing: { mode: auto_with_hold, density: medium }
+          evidence_kind: illustrative_model
+        - id: B5
+          cognitive_task: silent_observe
+          claim_ids: [C2, C5]
+          requires: [shared_recurrent_block]
+          introduce: []
+          primary_focus: state_token
+          retain_entities: [block_shared, param_lock, state_token]
+          state_delta: "静默观察：s_1 回流同一块 R_θ → s_2（t = 2，参数 θ 纹丝不动）"
+          pacing: { mode: silent_hold, density: medium, hold_sec: 2.2 }
+          evidence_kind: illustrative_model
+        - id: B6
+          cognitive_task: confirm_invariance
+          claim_ids: [C2]
+          requires: [shared_recurrent_block]
+          introduce: []
+          primary_focus: block_shared
+          retain_entities: [block_shared, param_lock, state_token]
+          state_delta: "第 3 次调用产出 s_3 再交 Coda 输出；调用编号增至 3，权重身份保持唯一 θ"
+          pacing: { mode: auto_with_hold, density: medium }
+          evidence_kind: source_fact
+    - id: S4
+      slice_key: compare
+      goal: "独立视角同输入对照三条路径：A 共享循环 vs B 堆叠独立层 vs C 显式草稿词（CoT），把参数量、内部深度与额外输出词彻底分开"
+      checkpoint: true
+      beats:
+        - id: B7
+          cognitive_task: compare
+          claim_ids: [C2, C3]
+          requires: [shared_recurrent_block]
+          introduce: [depth_param_token_separation]
+          primary_focus: path_recurrent
+          retain_entities: [compare_premise, path_recurrent, path_stack]
+          state_delta: "固定共同基线前提，先并排对比 A（共享循环 ×3：参数 1×）与 B（堆叠独立层：参数 3×），C 留位"
+          pacing: { mode: auto_with_hold, density: medium }
+          evidence_kind: illustrative_model
+        - id: B8
+          cognitive_task: decouple_axes
+          claim_ids: [C3]
+          requires: [depth_param_token_separation]
+          introduce: []
+          primary_focus: path_cot
+          retain_entities: [compare_premise, path_recurrent, path_stack, path_cot, compare_takeaway]
+          state_delta: "揭示 C（显式草稿词 CoT：参数 1×、内部深度 1×、额外草稿输出词增加），横向三列对齐落定三维度独立性"
+          pacing: { mode: auto_with_hold, density: medium }
+          evidence_kind: source_fact
+    - id: S5
+      slice_key: limits
+      goal: "在主线显式揭示非单调性、真实实现成本不确定性与隐状态可读性边界"
+      checkpoint: true
+      beats:
+        - id: B9
+          cognitive_task: bound_claims
+          claim_ids: [C4, C5]
+          requires: [depth_param_token_separation]
+          introduce: [recurrent_limits]
+          primary_focus: limit_nonmono
+          retain_entities: [limit_nonmono, limit_unmeasured, limit_latent]
+          state_delta: "以三场视觉实验取代卡片墙：90°旋转反例+论文表4孤立点、断开的硬件实测探针口、连续数值针与Coda读出分家"
+          pacing: { mode: silent_hold, density: medium, hold_sec: 2.2 }
+          evidence_kind: source_fact
+    - id: S6
+      slice_key: verify
+      goal: "固定共同比例尺 [0, 3×] 验证权重条像素长度纹丝不动，并保留断开的实测探针"
+      checkpoint: true
+      beats:
+        - id: B10
+          cognitive_task: optional_predict
+          claim_ids: [C2, C4]
+          requires: [recurrent_limits]
+          introduce: []
+          primary_focus: verify_bars
+          retain_entities: [verify_bars]
+          state_delta: "停在 r = 2 抛出可选预测题，不阻塞播放"
+          pacing: { mode: auto_with_hold, density: low }
+          evidence_kind: source_fact
+        - id: B11
+          cognitive_task: reveal_and_close
+          claim_ids: [C2, C4]
+          requires: [recurrent_limits]
+          introduce: []
+          primary_focus: verify_answer
+          retain_entities: [verify_bars, verify_answer]
+          state_delta: "固定尺度 [0, 3×] 切到 r = 3，绿条宽度纹丝不动，仅调用条伸至 3×"
+          pacing: { mode: auto_with_hold, density: medium }
+          evidence_kind: source_fact
+  losses:
+    - item: "训练阶段随机采样循环次数、梯度截断（BPTT）与初始化缩放策略"
+      disposition: deferred
+      reason: "本片目标是建立推理期的结构与参数心智模型，不展开训练算法"
+      impact: "不可据此推断训练稳定性或显存占用"
+      mainline_cue: "第 5 场景显式标明未覆盖训练与工程实现细节"
+      source_entry: "Geiping et al. (2025) Section 2–3, arXiv:2502.05171"
+    - item: "具体硬件吞吐、KV cache 复用方式与动态停止（halting）机制"
+      disposition: deferred
+      reason: "高度依赖具体实现与部署框架，本演示无实测数据"
+      impact: "不可据此推断实际端到端延迟或成本收益"
+      mainline_cue: "第 5 场景明确声明不绘制未实测性能曲线"
+      source_entry: "Geiping et al. (2025) Section 3–4, arXiv:2502.05171"
+  validation:
+    - claim_id: C2
+      method: prediction
+      optional: true
+      prompt: "固定已训练共享 block，将调用次数从 2 次提高到 3 次，会自动新增该 block 的权重参数吗？"
+      expected: "不会；共享块权重 θ 保持不变，但计算量与耗时仍会增加。"
+    - claim_id: C4
+      method: transfer
+      optional: true
+      prompt: "能否直接根据本示意推断把循环从 2 次加到 8 次一定会让任务得分单调上升、延迟只增一点？"
+      expected: "不能；额外计算不保证单调改善，真实延迟与 KV cache 开销取决于具体实现与实测。"

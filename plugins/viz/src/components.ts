@@ -68,6 +68,8 @@ export type BarChartProps = JoploProps & {
   orientation?: 'vertical' | 'horizontal';
   layout?: 'grouped' | 'stacked';
   scale?: 'linear' | 'log';
+  /** Optional explicit numeric axis domain [min, max] so invariant bars stay pixel-identical across states. */
+  domain?: readonly [number, number];
   unit?: string;
   referenceLine?: { value: number; label?: string; color?: string };
   directLabels?: boolean;

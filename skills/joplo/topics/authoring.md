@@ -181,9 +181,10 @@ For a long story use chapter() to inherit the previous ending by default; from i
 - disabled takes a boolean or condition; disabledReason is text or a whole-value binding. Use meaningful reasons. Plugin visibility, inheritance and native behavior are declarative traits.
 - rule(text, { origin, status, cases?, elements? }): origins user/project_material/ai_assumption/code_observed/feedback; statuses pending/confirmed/conflict/out_of_scope. Never mark an AI assumption confirmed without evidence.
 - question(text, { severity?, refs? }) records unresolved decisions. Feature-attached work focus/tradeoffs explain a real choice, stay out of publish/review builds, and do not manufacture approval.
+- Public viewer context (work.context + slice/step .context()): attach lean read-only sources and evidence items (kind, sourceRefs, conditions, testStatus, unknowns) to keep provenance, raw citations, and unexecuted test status off the main stage. Unlike private feature rules/questions, work.context stays in published sites (and is pruned cleanly by scoped shares). Bind relevant evidence on a slice via flow/chapter(..., { context: { evidence } }) or on the preceding step via .context({ evidence }). Viewers can inspect them from the quiet bottom-dock evidence panel when needed, and captions/subtitles have a viewer-controlled CC toggle. Never offload load-bearing jargon onto tooltip detours or extra clicks: explain every required concept inline on stage with plain operations before naming it.
 - For self-design use the existing project, stable feature ids, real alternatives and visible scenarios. Reconstruct history only with sources and clear labels; do not publish private review manifests to expose the process.
 
 After editing, run check and actual playback. Use selection for the user's chosen element. Install skills again after changing config.plugins so agents discover the same vocabulary the compiler uses.
 
 Related topics: story, plugins, cases, demo, check
-<!-- joplo-skill 0.9.0 sha256:7c165bc4f0dc2ea1655ee9d5b6340074f7a15e7c7e973fad56b4110100b0faa5 -->
+<!-- joplo-skill 0.9.0 sha256:0d5cf259e99ba974183d5da5cdb1928b6cff101d28275068e3f6b753eb8985d2 -->

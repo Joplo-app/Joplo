@@ -329,4 +329,45 @@ describe('all 10 @joplo-app/plugin-viz components render cleanly in Stage', () =
     expect(out).toContain('data-jid="s_rs"');
     expect(out).toContain('30 → 95');
   });
+
+  it('BarChart honors explicit fixed domain so invariant bars never shrink when another bar grows', () => {
+    const r1 = buildStage(
+      jsx(BarChart, {
+        id: 'bc_fixed_1',
+        dataKey: 'axis',
+        orientation: 'horizontal',
+        domain: [0, 3],
+        unit: '×',
+        series: [{ name: 'scale', label: 'Scale', color: 'orange' }],
+        data: [
+          { id: 'w', axis: 'Weights', scale: 1, color: 'emerald', locked: true },
+          { id: 'd', axis: 'Depth', scale: 1, color: 'orange' },
+        ],
+      }),
+    );
+    const r3 = buildStage(
+      jsx(BarChart, {
+        id: 'bc_fixed_3',
+        dataKey: 'axis',
+        orientation: 'horizontal',
+        domain: [0, 3],
+        unit: '×',
+        series: [{ name: 'scale', label: 'Scale', color: 'orange' }],
+        data: [
+          { id: 'w', axis: 'Weights', scale: 1, color: 'emerald', locked: true },
+          { id: 'd', axis: 'Depth', scale: 3, color: 'orange' },
+        ],
+      }),
+    );
+    expect(r1.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+    expect(r3.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+    const atR1 = renderAt(r1.project!, 0);
+    const atR3 = renderAt(r3.project!, 0);
+    // Value 1 over explicit domain [0, 3] renders 33.33% width at both r=1 and r=3 (never 100% -> 33.33%)
+    const w1 = atR1.match(/data-jid="w"[\s\S]*?width:([0-9.]+%)/)?.[1];
+    const w3 = atR3.match(/data-jid="w"[\s\S]*?width:([0-9.]+%)/)?.[1];
+    expect(w1).toBeDefined();
+    expect(w3).toBe(w1);
+    expect(Number.parseFloat(w1!)).toBeCloseTo(33.33, 1);
+  });
 });

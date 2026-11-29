@@ -10,6 +10,7 @@ import { scenarioEstimateMs } from './outline.ts';
 import { walkNodes, findNode, replay } from './player.ts';
 import { JoploError, type Diagnostic } from './result.ts';
 import { schemaDiagnostics } from './schema-issues.ts';
+import { validateProjectContext } from './context.ts';
 import { focusReplayDiagnostics, focusStructureDiagnostics } from './focus-check.ts';
 
 export type ValidationOptions = { workId?: string; mode: 'structure' | 'replay' | 'all' };
@@ -99,6 +100,7 @@ export function validate(project: Project, opts: ValidationOptions = { mode: 'al
         if (c.status === 'missing') emit('warning', 'CASE_NOT_COVERED', `Case is not yet Covered: ${id} ${p.cases[id]?.title ?? ''}${caseHint(p.cases[id])}`, o.source, r);
       }
     }
+    validateProjectContext(p, included, emit);
     // 只有顺利路径（D67，Joplo 要解决的“看不全”）：功能只声明了 main 情况，而且参与的方案里每个场景都成功
     for (const f of featuresOf(p).filter(f => !opts.workId || f.workIds.includes(opts.workId))) {
       const own = scenarios.filter(s => p.works[s.workId]?.featureId === f.id);
@@ -151,13 +153,14 @@ export function validate(project: Project, opts: ValidationOptions = { mode: 'al
     }
     const rawHtmlWorks = new Set<string>();
     const workStageTotals = new Map<string, { total: number; expressive: number; kinetic: number }>();
+    const workSceneStats = new Map<string, { id: string; name: string; source: string | undefined; total: number; nonAnnotationExpressive: number; kinetic: number; rawHtmlFlagged: boolean }[]>();
     for (const s of Object.values(p.scenes).filter(s => included(s.workId))) {
       const value = { id: s.id, workId: s.workId ?? undefined, source: s.root.source ?? (s.workId ? p.works[s.workId]?.source : undefined) };
       ref(p.scenes[s.id] === s, `Stage key does not match ID: ${s.id}`, value, 'scene');
       if (s.workId) ref(p.works[s.workId], `Stage work does not exist: ${s.workId}`, value, 'scene');
       ref(p.routes[s.route], `Stage route does not exist: ${s.route}`, value, 'scene');
       const ids = new Set<string>();
-      let total = 0, intrinsic = 0, expressive = 0, kinetic = 0;
+      let total = 0, intrinsic = 0, expressive = 0, nonAnnotationExpressive = 0, kinetic = 0;
       walkNodes(s.root, n => {
         const spec = pluginSpec(p.plugins, n.type);
         if (spec?.needsId && n.id.startsWith('_')) emit('error', 'MISSING_ID', `<${n.type}> requires an author id; recompile after adding id`, n.source, { kind: 'element', id: n.id });
@@ -170,11 +173,18 @@ export function validate(project: Project, opts: ValidationOptions = { mode: 'al
         if (n.type !== '#text' && n.type !== '#fragment') {
           total++;
           if (spec?.intrinsic) intrinsic++;
-          else if ((spec?.role && spec.role !== 'layout' && spec.role !== 'stage') || (spec && spec.role === undefined) || spec?.interactive || (n.ext && Object.keys(n.ext).length > 0)) expressive++;
+          else {
+            const isExp = (spec?.role && spec.role !== 'layout' && spec.role !== 'stage') || (spec && spec.role === undefined) || spec?.interactive || (n.ext && Object.keys(n.ext).length > 0);
+            if (isExp) {
+              expressive++;
+              if (spec?.role !== 'annotation' || spec?.interactive || (n.ext && Object.keys(n.ext).length > 0)) nonAnnotationExpressive++;
+            }
+          }
           if (n.props && Object.keys(n.props).some(k => kineticProps.has(k))) kinetic++;
         }
       });
-      if (p.mode === 'dev' && availableRoles.size > 0 && total >= 16 && intrinsic / total >= 0.75 && expressive === 0 && kinetic === 0) {
+      const rawHtmlFlagged = p.mode === 'dev' && availableRoles.size > 0 && total >= 16 && intrinsic / total >= 0.75 && expressive === 0 && kinetic === 0;
+      if (rawHtmlFlagged) {
         if (s.workId) rawHtmlWorks.add(s.workId);
         const roleList = [...availableRoles].slice(0, 8).join(', ');
         emit('info', 'STAGE_RAW_HTML_HEAVY', `Stage "${s.name}" renders ${intrinsic}/${total} elements as raw HTML fallback tags with no expressive plugin components (enabled roles: ${roleList}). Run npx joplo components or read .claude/skills/joplo-plugins/SKILL.md to combine richer primitives from your enabled plugins`, value.source, { kind: 'scene', id: s.id, workId: s.workId ?? undefined });
@@ -183,15 +193,27 @@ export function validate(project: Project, opts: ValidationOptions = { mode: 'al
         const cur = workStageTotals.get(s.workId) ?? { total: 0, expressive: 0, kinetic: 0 };
         cur.total += total; cur.expressive += expressive; cur.kinetic += kinetic;
         workStageTotals.set(s.workId, cur);
+        const list = workSceneStats.get(s.workId) ?? [];
+        list.push({ id: s.id, name: s.name, source: value.source, total, nonAnnotationExpressive, kinetic, rawHtmlFlagged });
+        workSceneStats.set(s.workId, list);
       }
     }
     if (p.mode === 'dev' && availableRoles.size > 0) {
       const roleList = [...availableRoles].slice(0, 8).join(', ');
       for (const o of works) {
-        if (o.draft || rawHtmlWorks.has(o.id)) continue;
+        if (o.draft) continue;
         const own = scenarios.filter(sc => sc.workId === o.id);
         const stepCount = own.reduce((sum, sc) => sum + sc.steps.length, 0);
         if (own.length < 2 && stepCount < 4) continue;
+        const scenesOfWork = workSceneStats.get(o.id) ?? [];
+        if (scenesOfWork.length >= 2) {
+          for (const scStat of scenesOfWork) {
+            if (!scStat.rawHtmlFlagged && scStat.total >= 12 && scStat.nonAnnotationExpressive === 0 && scStat.kinetic === 0) {
+              emit('info', 'SCENE_TEXT_ONLY_SLIDE', `Stage "${scStat.name}" contains only layout, text, and annotation elements (such as badges or alerts) with no visual mechanism, chart, diagram, code/terminal, interactive control, or motion surface. Replace static text-card slides with a concrete moving or comparable visual model (see npx joplo skill story)`, scStat.source, { kind: 'scene', id: scStat.id, workId: o.id });
+            }
+          }
+        }
+        if (rawHtmlWorks.has(o.id)) continue;
         const hasDynamicEffects = own.some(sc =>
           (sc.ext && Object.keys(sc.ext).length > 0)
           || (sc.media && Object.keys(sc.media).length > 0)

@@ -215,6 +215,25 @@ importers:
         specifier: workspace:*
         version: link:../../plugins/ui
 
+  examples/anthropic-agent-memory:
+    dependencies:
+      '@joplo-app/plugin-content':
+        specifier: workspace:*
+        version: link:../../plugins/content
+      '@joplo-app/plugin-diagram':
+        specifier: workspace:*
+        version: link:../../plugins/diagram
+      '@joplo-app/plugin-viz':
+        specifier: workspace:*
+        version: link:../../plugins/viz
+    devDependencies:
+      '@joplo-app/kit':
+        specifier: workspace:*
+        version: link:../../packages/kit
+      '@joplo-app/plugin-ui':
+        specifier: workspace:*
+        version: link:../../plugins/ui
+
   examples/anthropic-rust-migration:
     dependencies:
       '@joplo-app/plugin-content':
@@ -403,6 +422,25 @@ importers:
         specifier: workspace:*
         version: link:../../plugins/ui
 
+  examples/loop-transformer-v2:
+    dependencies:
+      '@joplo-app/plugin-content':
+        specifier: workspace:*
+        version: link:../../plugins/content
+      '@joplo-app/plugin-ui':
+        specifier: workspace:*
+        version: link:../../plugins/ui
+      '@joplo-app/plugin-viz':
+        specifier: workspace:*
+        version: link:../../plugins/viz
+    devDependencies:
+      '@joplo-app/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@joplo-app/kit':
+        specifier: workspace:*
+        version: link:../../packages/kit
+
   examples/manus-voice:
     devDependencies:
       '@joplo-app/kit':
@@ -441,6 +479,48 @@ importers:
       '@joplo-app/plugin-ui':
         specifier: workspace:*
         version: link:../../plugins/ui
+
+  examples/outbox-code-review:
+    devDependencies:
+      '@joplo-app/kit':
+        specifier: workspace:*
+        version: link:../../packages/kit
+      '@joplo-app/plugin-code':
+        specifier: workspace:*
+        version: link:../../plugins/code
+      '@joplo-app/plugin-diagram':
+        specifier: workspace:*
+        version: link:../../plugins/diagram
+      '@joplo-app/plugin-ui':
+        specifier: workspace:*
+        version: link:../../plugins/ui
+
+  examples/payment-idempotency:
+    devDependencies:
+      '@joplo-app/kit':
+        specifier: workspace:*
+        version: link:../../packages/kit
+      '@joplo-app/plugin-diagram':
+        specifier: workspace:*
+        version: link:../../plugins/diagram
+      '@joplo-app/plugin-ui':
+        specifier: workspace:*
+        version: link:../../plugins/ui
+
+  examples/recurrent-depth-loop:
+    devDependencies:
+      '@joplo-app/kit':
+        specifier: workspace:*
+        version: link:../../packages/kit
+      '@joplo-app/plugin-content':
+        specifier: workspace:*
+        version: link:../../plugins/content
+      '@joplo-app/plugin-ui':
+        specifier: workspace:*
+        version: link:../../plugins/ui
+      '@joplo-app/plugin-viz':
+        specifier: workspace:*
+        version: link:../../plugins/viz
 
   examples/smart-home-3d:
     dependencies:

@@ -39,7 +39,7 @@ Anchor the narrative on the six-layer funnel (trim lower layers only when the ar
 5. **Behavior (系统响应与边界)** — Async states, permissions, retries, timeouts, duplicates, and cross-system architecture flows (`pulse()` / `setStatus()` on manual boards, or `trace()` on sequences / opt-in diagrams; `mock()` + `response()` written once and exercised across `flow({ api })` slices).
 6. **Decision (待拍板分歧)** — Explicit `question()` items or A/B trade-offs that require human sign-off.
 
-**Time budget rule**: Never spend equal seconds on every step. Skip or compress low-information mechanics (login, opening menus, boilerplate form fields); spend 60%+ of dwell time on contested business rules, high-risk state transitions, and recovery behavior.
+**First-Frame Cut & Progressive Budget Rule**: Never spend equal seconds on boilerplate setup, and **never mount future panels on Frame 0** (e.g., on an initial checkout screen, show ONLY the order and pay action — keep backend ledger mirrors, conflict test buttons, boundary switchers, and `not_run` test tables hidden via `when` or separate `layers`/context until the exact beat that motivates them). Spend the dwell budget on contested business rules, unknown/timeout states, and recovery transitions. Canonical worked few-shot: [gate-progressive-fewshot.md](../visual-explanation/references/gate-progressive-fewshot.md).
 
 ## 3. Enforce the Atomic Beat Unit: `Action → Reaction → Meaning`
 
@@ -51,16 +51,13 @@ Every step or tight 2-step beat in a product demo must close all three links:
 
 When a system transition is visually rich (multi-service `pulse()` / `trace()`, state-machine guard, or cross-role handoff), apply `visual-explanation`: cue where to look, hold a brief `narrate(false)` observation beat while the transition plays out, then state the meaning.
 
-## 4. Pre-Code Planning Contract (Lightweight Beat Brief)
+## 4. Pre-Code Planning Contract & Verification Handoff
 
-Before writing TSX, align a compact plan (in your reply for small scope, or `BEAT_SHEET.md` when multi-slice):
-1. **Archetype & Audience Decision**: Which of the 4 archetypes, who reviews it, and what they decide after watching.
-2. **Concrete Cast & Scenario Data**: Named role(s), realistic domain inputs (no `foo`, `test123`, `Lorem ipsum`), and explicit `ai_assumption` markers (`origin: 'ai_assumption', status: 'pending'`) on any unconfirmed rule.
-3. **Slice & Beat Table**: Per slice — `Given → When (Action → Reaction → Meaning) → Then (expected)` + estimated seconds.
-4. **Open Decisions (`questions`)**: 1–3 concrete trade-offs surfaced by the flow.
+Follow the canonical Medium Intake Gate, Claim/Information-Loss Ledgers, Delete-Premise Test, and 7 P0 Hard Gates in `npx joplo skill story`. Keep author plans (`narrative-plan.yaml` / `BEAT_SHEET.md`) out of the viewer's way; never manufacture open `question()` items when no genuine product dispute exists.
 
-## 5. Verification & Comprehension Handoff
-
-1. Run `npx joplo check` (0 errors), `npx joplo outline`, storyboard/film visual checks (`visual-explanation`), and a 30-second live browser smoke test.
-2. Start the live review listener (`npx joplo feedback watch <dir> --local --follow --json`, with `--once` if yielding the turn) before sharing the `joplo dev` board URL (`joplo` / `joplo-feedback` skill contract).
-3. Alongside the board link, state in 3–4 plain lines what the demo proves and **the exact open decision(s)** reviewers should weigh in on (Comprehension Check: user goal, key system reaction, failure handling, open decision).
+1. **Product-Specific Epistemic Rules**:
+   - Explicitly distinguish **unknown / uncertain states** (e.g., network timeout = `UNKNOWN`, never confirmed failure!) and **mocked / fictional demo specs** vs real service execution & concurrency tests (`not_run`).
+   - Keep unconfirmed rules as `rule(..., { origin: 'ai_assumption', status: 'pending' })`.
+   - Use realistic named roles and domain inputs (identical inputs across Option A / B comparisons).
+   - Attach optional comprehension/acceptance checks (e.g., *"Timeout ≠ failure"*, *"Does this demo prove concurrency safety?"*) without blocking mainline playback.
+2. **Verify & Hand Off**: Run `npx joplo check` (0 errors), `npx joplo outline`, `--sheet` / `--film` visual checks (confirming Frame 0 shows no unmotivated future chrome), and a 30-second live browser smoke test. Start `npx joplo feedback watch <dir> --local --follow --json` (add `--once` if yielding) before sharing the board URL, and summarize in 3–4 plain lines what the demo proves, **what remains simulated or `not_run`**, and any genuine open decision(s).

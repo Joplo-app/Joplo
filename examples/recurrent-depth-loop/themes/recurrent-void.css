@@ -1,0 +1,17 @@
+/* 静谧深色舞台主题：高对比中性基底，克制语义色，无多余装饰光效。 */
+:root {
+  --jp-bg: #0c0f15;
+  --jp-surface: #141923;
+  --jp-ink: #eef2f7;
+  --jp-stroke: clean;
+}
+
+.rd-stage {
+  background: #0c0f15;
+  color: #eef2f7;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+}
+
+.rd-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}

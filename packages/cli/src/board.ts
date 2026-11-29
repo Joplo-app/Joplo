@@ -32,14 +32,18 @@ function readInfo(home: string): BoardInfo {
 export class BoardClient {
   readonly home: string;
   private readonly fetch: Fetch;
+  private readonly projectDir: string;
   private info?: BoardInfo;
-  constructor(env: NodeJS.ProcessEnv = process.env, fetchImpl: Fetch = fetch) {
+  constructor(env: NodeJS.ProcessEnv = process.env, fetchImpl: Fetch = fetch, projectDir = process.cwd()) {
     this.home = credentialsHome(env);
     this.fetch = fetchImpl;
+    this.projectDir = realDirectory(projectDir);
   }
   private async connection(): Promise<BoardInfo> {
     if (this.info) return this.info;
-    const info = readInfo(this.home);
+    const local = path.join(this.projectDir, '.joplo');
+    // A stale or malformed project record must fail locally rather than control another board.
+    const info = readInfo(fs.existsSync(path.join(local, 'server.json')) ? local : this.home);
     try {
       const response = await this.fetch(`http://127.0.0.1:${info.port}/__joplo/ping`, { signal: AbortSignal.timeout(2000) });
       const body = object(await response.json());

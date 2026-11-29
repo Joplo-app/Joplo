@@ -1,6 +1,7 @@
 import { readCliVersion } from './skill.ts';
 import { CloudClient } from './cloud.ts';
 import { resolveWorkId } from './work.ts';
+import { validateNarrativePlan } from './narrative-plan.ts';
 import { existsSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -66,9 +67,10 @@ export async function checkWithProject(dir: string, workId?: string): Promise<Ch
   }
   const selected = workId && compiled?.project ? resolveWorkId(compiled.project, workId) : undefined;
   const validated = compiled?.project ? validate(compiled.project, { workId: selected, mode: 'all' }) : null;
+  const narrativeDiagnostics = compiled?.project ? validateNarrativePlan(root, compiled.project, selected) : [];
   // 编译器也会为同一布局的每份画面输出相同诊断；在 CLI 边界统一去重。
   const seen = new Set<string>();
-  const diagnostics: Diagnostic[] = [...resourceDiagnostics, ...loaded.diagnostics, ...(compiled?.diagnostics ?? []), ...(validated?.diagnostics ?? [])].map(d => ({ ...d, at: d.at ?? 'joplo.config.ts:1:1' })).filter(d => {
+  const diagnostics: Diagnostic[] = [...resourceDiagnostics, ...loaded.diagnostics, ...(compiled?.diagnostics ?? []), ...(validated?.diagnostics ?? []), ...narrativeDiagnostics].map(d => ({ ...d, at: d.at ?? 'joplo.config.ts:1:1' })).filter(d => {
     const key = JSON.stringify([d.at, d.code, d.message, d.severity]);
     if (seen.has(key)) return false;
     seen.add(key); return true;

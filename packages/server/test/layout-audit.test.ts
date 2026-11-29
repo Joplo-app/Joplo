@@ -72,3 +72,61 @@ it('rejects malformed options and ambiguous/outside content selectors explicitly
   expect(()=>layoutAuditOptions({everyMs:NaN})).toThrow(); expect(()=>layoutAuditOptions({safeAreas:[{x:0,y:0,width:-1,height:20}]})).toThrow();
   await surface(); await expect(auditLayout(page,{content:'[data-jid]'})).rejects.toThrow('exactly one');
 });
+it('detects TEXT_OVERLAP and LINE_CROSSES_TEXT while sparing opaque backing plates and separated labels', async () => {
+  await page.setContent(`<style>body{margin:0}#root{position:relative;width:800px;height:400px;background:#0c0f15;color:#fff;font:20px sans-serif}</style><div id="root" data-jrender>
+    <span data-jid="tick_m3" style="position:absolute;left:120px;top:100px">-3</span>
+    <span data-jid="gate_lbl" style="position:absolute;left:122px;top:102px">Gate = 1/4</span>
+    <div data-jid="zero_rule" style="position:absolute;left:310px;top:40px;width:2px;height:140px;background:#fff"></div>
+    <span data-jid="zero_txt" style="position:absolute;left:304px;top:110px">0</span>
+    <div data-jid="plate_rule" style="position:absolute;left:450px;top:120px;width:160px;height:2px;background:#f97316"></div>
+    <span data-jid="plate_lbl" style="position:absolute;left:490px;top:104px;padding:4px 10px;background:#0c0f15">Gate · 1/4</span>
+    <svg width="800" height="400" style="position:absolute;inset:0;pointer-events:none">
+      <line data-jid="svg_rule" x1="80" y1="260" x2="260" y2="260" stroke="#fff" stroke-width="2" />
+    </svg>
+    <span data-jid="svg_txt" style="position:absolute;left:140px;top:248px">Crossed</span>
+  </div>`);
+  const bad = await auditLayout(page, {});
+  expect(bad.findings.some(f => f.code === 'TEXT_OVERLAP' && (f.elementId === 'tick_m3' || f.elementId === 'gate_lbl'))).toBe(true);
+  expect(bad.findings.some(f => f.code === 'LINE_CROSSES_TEXT' && f.elementId === 'zero_txt')).toBe(true);
+  expect(bad.findings.some(f => f.code === 'LINE_CROSSES_TEXT' && f.elementId === 'svg_txt')).toBe(true);
+  expect(bad.findings.some(f => f.code === 'LINE_CROSSES_TEXT' && f.elementId === 'plate_lbl')).toBe(false);
+
+  // Repairing the layout clears both TEXT_OVERLAP and LINE_CROSSES_TEXT cleanly
+  await page.evaluate(() => {
+    document.querySelector('[data-jid="gate_lbl"]')?.setAttribute('style', 'position:absolute;left:122px;top:140px');
+    document.querySelector('[data-jid="zero_rule"]')?.setAttribute('style', 'position:absolute;left:310px;top:40px;width:2px;height:60px;background:#fff');
+    document.querySelector('[data-jid="svg_txt"]')?.setAttribute('style', 'position:absolute;left:140px;top:280px');
+  });
+  const fixed = await auditLayout(page, {});
+  expect(fixed.findings.filter(f => f.code === 'TEXT_OVERLAP' || f.code === 'LINE_CROSSES_TEXT')).toEqual([]);
+});
+it('handles parent-child overlap, clipped-text exclusion, z-index paint order, SVG path lines, wide monospace gaps, and truncation coverage', async () => {
+  await page.setContent(`<style>body{margin:0}#root{position:relative;width:800px;height:420px;background:#fff;color:#111;font:18px monospace}</style><div id="root" data-jrender>
+    <div data-jid="parent_overlap" style="position:relative;left:20px;top:20px;width:200px;height:30px">AAAA<span data-jid="abs_child" style="position:absolute;left:0;top:0">BBBB</span></div>
+    <div style="position:absolute;left:20px;top:80px;width:40px;height:24px;overflow:hidden"><span data-jid="clipped_hidden" style="position:absolute;left:120px;top:0;white-space:nowrap">HIDDEN</span></div>
+    <span data-jid="visible_peer" style="position:absolute;left:140px;top:80px">VISIBLE</span>
+    <span data-jid="white_plate_under" style="position:absolute;left:20px;top:150px;z-index:1;background:#fff;padding:2px 6px">Covered</span>
+    <div data-jid="top_line" style="position:absolute;left:10px;top:160px;width:140px;height:2px;background:#000;z-index:2"></div>
+    <svg width="800" height="420" style="position:absolute;inset:0;pointer-events:none"><path data-jid="svg_path_h" d="M 20 230 H 220" stroke="#000" stroke-width="2" fill="none" /></svg>
+    <span data-jid="path_txt" style="position:absolute;left:60px;top:220px">PathHit</span>
+    <span data-jid="mono_gap" style="position:absolute;left:20px;top:290px;white-space:pre">A        B</span>
+    <span data-jid="mono_mid" style="position:absolute;left:62px;top:290px">X</span>
+  </div>`);
+  const res = await auditLayout(page, {});
+  expect(res.findings.some(f => f.code === 'TEXT_OVERLAP' && (f.elementId === 'parent_overlap' || f.elementId === 'abs_child'))).toBe(true);
+  expect(res.findings.some(f => f.code === 'TEXT_OVERLAP' && (f.elementId === 'clipped_hidden' || f.elementId === 'visible_peer'))).toBe(false);
+  expect(res.findings.some(f => f.code === 'LINE_CROSSES_TEXT' && f.elementId === 'white_plate_under')).toBe(true);
+  expect(res.findings.some(f => f.code === 'LINE_CROSSES_TEXT' && f.elementId === 'path_txt')).toBe(true);
+  expect(res.findings.some(f => f.code === 'TEXT_OVERLAP' && (f.elementId === 'mono_gap' || f.elementId === 'mono_mid'))).toBe(false);
+  expect(res.truncated).toBe(false);
+  expect(res.coverage?.textChecked).toBe(res.coverage?.textTotal);
+
+  // Exceeding the 600 visible-text audit cap must surface truncated=true and an unknown rather than silent zero-warnings.
+  await page.setContent(`<style>body{margin:0}#root{position:relative;width:1200px;height:900px;font:10px sans-serif}</style><div id="root" data-jrender>${
+    Array.from({ length: 605 }, (_, i) => `<span data-jid="t${i}" style="position:absolute;left:${(i % 25) * 44}px;top:${Math.floor(i / 25) * 16}px">T${i}</span>`).join('')
+  }</div>`);
+  const many = await auditLayout(page, {});
+  expect(many.truncated).toBe(true);
+  expect(many.coverage!.textChecked).toBeLessThan(many.coverage!.textTotal);
+  expect(many.unknowns.some(u => u.reason.includes('truncated'))).toBe(true);
+});

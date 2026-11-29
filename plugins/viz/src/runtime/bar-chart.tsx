@@ -308,6 +308,7 @@ export function BarChartView({ ctx }: { ctx: ComponentCtx }) {
     orientation,
     layout,
     scale: scaleMode,
+    domain: rawDomain,
     unit: rawUnit,
     referenceLine,
     directLabels,
@@ -351,7 +352,18 @@ export function BarChartView({ ctx }: { ctx: ComponentCtx }) {
       ? (referenceLine as { value: number; label?: string; color?: string })
       : null;
 
-  const peak = Math.max(
+  const explicitDomain =
+    Array.isArray(rawDomain) &&
+    rawDomain.length === 2 &&
+    typeof rawDomain[0] === 'number' &&
+    typeof rawDomain[1] === 'number' &&
+    Number.isFinite(rawDomain[0]) &&
+    Number.isFinite(rawDomain[1]) &&
+    rawDomain[1] > rawDomain[0]
+      ? ([rawDomain[0], rawDomain[1]] as const)
+      : null;
+
+  const autoPeak = Math.max(
     1,
     refObj?.value ?? 0,
     ...rows.map((r) => {
@@ -359,10 +371,12 @@ export function BarChartView({ ctx }: { ctx: ComponentCtx }) {
       return stacked ? vals.reduce((a, b) => a + b, 0) : Math.max(0, ...vals);
     }),
   );
+  const domainMin = explicitDomain ? explicitDomain[0] : 0;
+  const peak = explicitDomain ? explicitDomain[1] : autoPeak;
 
   // Horizontal mode (supports invariant-locked bars + zero-stretch labels)
   if (horizontal) {
-    const scale = scaleLinear().domain([0, peak]).range([0, 100]).clamp(true);
+    const scale = scaleLinear().domain([domainMin, peak]).range([0, 100]).clamp(true);
     return (
       <figure {...root} style={{ ...root.style, margin: 0 }} aria-label={typeof title === 'string' ? title : 'BarChart'}>
         <ChartHeader title={typeof title === 'string' ? title : undefined} subtitle={typeof subtitle === 'string' ? subtitle : undefined} />
@@ -398,8 +412,8 @@ export function BarChartView({ ctx }: { ctx: ComponentCtx }) {
   const plotH = Math.max(140, H - (showLegend ? 72 : 46));
   const rawScale =
     scaleMode === 'log'
-      ? scaleLog().domain([1, Math.max(10, peak)]).range([14, plotH - 42]).clamp(true)
-      : scaleLinear().domain([0, peak]).range([0, plotH - 42]).clamp(true);
+      ? scaleLog().domain([Math.max(1, domainMin), Math.max(10, peak)]).range([14, plotH - 42]).clamp(true)
+      : scaleLinear().domain([domainMin, peak]).range([0, plotH - 42]).clamp(true);
   const scaleFn = (v: number) => (v <= 0 ? 0 : rawScale(scaleMode === 'log' ? Math.max(1, v) : v));
 
   return (

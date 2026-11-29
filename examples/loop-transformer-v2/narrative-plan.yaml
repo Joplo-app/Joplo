@@ -1,0 +1,105 @@
+narrative:
+  version: "0.3"
+  work: loop-transformer
+  task_type: concept_explanation
+  goal: "观众看完后能区分堆参数、写草稿与潜空间循环三种扩容路径，能按更新门比例算出新落点与幅度，并明确循环提升的是知识操纵、后段增益收窄且无单调保证、且本机硬件延迟与显存未实测。"
+  audience:
+    role: "对大模型感兴趣但不预设熟悉张量范数、门控公式或递归深度架构的工程师与技术读者"
+    assumed_known: [next_token_generation, signed_number_line, param_memory_cost]
+    misconceptions:
+      - "想让模型更聪明只能堆参数或在外面写长草稿"
+      - "门控是直接打折旧值，而不是缩放本轮建议改变量"
+      - "循环次数越多准确率一定单调上升"
+      - "循环能让小模型凭空记住更多百科事实"
+  source_refs:
+    - { id: src_ut2018, title: "Universal Transformers (Dehghani et al., ICLR 2019)" }
+    - { id: src_loop2023, title: "Looped Transformers as Programmable Computers (Giannou et al., ICML 2023)" }
+    - { id: src_huginn2025, title: "Scaling up Test-Time Compute with Latent Reasoning (Geiping et al., 2025, arXiv:2502.05171)" }
+    - { id: src_mor2025, title: "Mixture-of-Recursions (Bae et al., NeurIPS 2025, arXiv:2507.10524)" }
+    - { id: src_ouro2025, title: "Scaling Latent Reasoning via Looped Language Models (ByteDance Seed et al., 2025, arXiv:2510.25741)" }
+  concepts:
+    - { id: latent_loop, requires: [next_token_generation, param_memory_cost] }
+    - { id: input_injection, requires: [latent_loop] }
+    - { id: magnitude, requires: [signed_number_line] }
+    - { id: gate_ratio, requires: [magnitude] }
+    - { id: early_exit, requires: [latent_loop] }
+    - { id: saturation_bounds, requires: [latent_loop] }
+  claims:
+    - id: C1
+      kind: source_fact
+      importance: critical
+      text: "Huginn-3.5B 将网络拆成 2 层 Prelude、4 层共享核心与 2 层 Coda；参数锁死 3.5B（8 物理层），测试时反复循环核心使等效计算层数按 4 + 4×r 增长。"
+      source_refs: [src_huginn2025]
+      covered_by: [S1]
+    - id: C2
+      kind: source_fact
+      importance: critical
+      text: "Huginn 每轮循环通过 Adapter 重新注入 Prelude 编码（Input Injection），防止潜空间迭代偏离原始输入。"
+      source_refs: [src_huginn2025]
+      covered_by: [S1]
+    - id: C3
+      kind: illustrative_model
+      importance: critical
+      text: "在单标量更新门数轴示意中，数值幅度是离零距离；门控缩放的是本轮建议改变量而非旧值（区别于早停退出门），且不证明真实大模型训练稳定。"
+      source_refs: []
+      covered_by: [S2]
+    - id: C4
+      kind: source_fact
+      importance: high
+      text: "逐词元早停需配合路由与连续深度批处理克服快词等慢词；MoR（360M、MoR-4 论文最大批量设置）吞吐最高达 2.06×（存在少量质量取舍，本机未复现）；另 N_r=3 配置约用 1/3 非嵌入参数。"
+      source_refs: [src_ut2018, src_mor2025]
+      covered_by: [S3]
+    - id: C5
+      kind: source_fact
+      importance: critical
+      text: "Huginn-3.5B（800B 检查点）在 ARC-Easy、HellaSwag 与 MMLU 上 r=16 到 r=32 增益均不足 0.6 个百分点（同表 SciQ 由 93.90% 微降至 93.50%），且多迭代一轮无单调保证。"
+      source_refs: [src_huginn2025]
+      covered_by: [S4]
+    - id: C6
+      kind: source_fact
+      importance: critical
+      text: "Ouro-1.4B/2.6B（R=4）在 MATH-500 达 82.40% 与 90.85%；§6（1M–40M 模型）合成控制实验支持循环放大知识操纵而非静态记忆容量，且本机硬件延迟与显存未实测（not_run）。"
+      source_refs: [src_ouro2025]
+      covered_by: [S4]
+  scenes:
+    - id: S1
+      slice_key: ch1_loop_core
+      goal: "理解同一套 3.5B 共享权重如何通过 Core 出口到 Core 入口的潜空间回流与输入注入拉长等效计算深度"
+      beats:
+        - { id: B1_1, claim_ids: [C1], requires: [next_token_generation, param_memory_cost], introduce: [], step_keys: [ch1_straight] }
+        - { id: B1_2, claim_ids: [C1], requires: [next_token_generation], introduce: [latent_loop], step_keys: [ch1_loop_point, ch1_loop_observe] }
+        - { id: B1_3, claim_ids: [C2], requires: [latent_loop], introduce: [input_injection], step_keys: [ch1_injection] }
+        - { id: B1_4, claim_ids: [C1], requires: [latent_loop], introduce: [], step_keys: [ch1_scale_lab] }
+    - id: S2
+      slice_key: ch2_gate_control
+      goal: "零点击数轴原地建立数值幅度与更新门缩放线段直觉，并明确教学边界"
+      beats:
+        - { id: B2_1, claim_ids: [C3], requires: [signed_number_line], introduce: [magnitude], step_keys: [ch2_scalar, ch2_magnitude] }
+        - { id: B2_2, claim_ids: [C3], requires: [magnitude], introduce: [], step_keys: [ch2_full_point, ch2_full_observe] }
+        - { id: B2_3, claim_ids: [C3], requires: [magnitude], introduce: [gate_ratio], step_keys: [ch2_quarter_reset, ch2_quarter_observe, ch2_name_gate] }
+        - { id: B2_4, claim_ids: [C3], requires: [gate_ratio], introduce: [], step_keys: [ch2_transfer_ask, ch2_transfer_answer] }
+    - id: S3
+      slice_key: ch3_adaptive_depth
+      goal: "对齐三种扩容路线，收束焦点看清逐词元动态早停、批处理代价与 MoR 实测条件"
+      beats:
+        - { id: B3_1, claim_ids: [C4], requires: [latent_loop], introduce: [], step_keys: [ch3_dense, ch3_cot, ch3_loop] }
+        - { id: B3_2, claim_ids: [C4], requires: [latent_loop], introduce: [early_exit], step_keys: [ch3_uniform_waste, ch3_early_exit_observe, ch3_mor_payoff] }
+    - id: S4
+      slice_key: ch4_real_bounds
+      goal: "用实测增益收窄曲线、2D 逻辑反例、无数值暗示的结构对照与断开探针交代循环模型真实边界"
+      beats:
+        - { id: B4_1, claim_ids: [C5], requires: [latent_loop], introduce: [saturation_bounds], step_keys: [ch4_huginn_rise, ch4_huginn_plateau] }
+        - { id: B4_2, claim_ids: [C5], requires: [saturation_bounds], introduce: [], step_keys: [ch4_orbit_setup, ch4_orbit_overshoot] }
+        - { id: B4_3, claim_ids: [C6], requires: [saturation_bounds], introduce: [], step_keys: [ch4_bounds_close] }
+    - id: S5
+      slice_key: formula_note
+      goal: "可选数学公式复核，跳过不影响主线"
+      beats:
+        - { id: B5_1, claim_ids: [C2, C3], requires: [gate_ratio, input_injection], introduce: [], step_keys: [formula_review] }
+  losses:
+    - { item: "高维向量余弦相似度与多头注意力内部矩阵推导", disposition: deferred, reason: "删前提测试表明不影响主线判断", impact: "低" }
+    - { item: "截断反向传播（Truncated BPTT）与泊松对数正态步数采样分布", disposition: deferred, reason: "属于预训练实现细节，已归入证据抽屉", impact: "中" }
+    - { item: "本机 GPU 真实端到端延迟与显存实测", disposition: omitted_as_unmeasured, reason: "未在本机显卡运行实测基准", impact: "高" }
+  validation:
+    - { claim_id: C3, method: transfer, prompt: "起点 -2、建议 -4，若 Gate 改收 ½，落点与幅度分别是多少？", expected: "落在 -4，数值幅度 4" }
+    - { claim_id: C5, method: explanation, prompt: "为什么不能把循环轮数无限放大？", expected: "实测 r=16→32 增益不足 0.6 个百分点且部分任务微降，潜空间迭代无单调保证，串行测试时循环增加计算时间" }

@@ -130,6 +130,12 @@ export function clearServerInfo(home: string, pid: number) {
   }
 }
 
+/** Per-project service discovery; user settings and credentials still live in JOPLO_HOME. */
+export const projectServerInfoFile = (projectDir: string) => serverInfoFile(path.join(projectDir, '.joplo'));
+export const readProjectServerInfo = (projectDir: string) => readServerInfo(path.join(projectDir, '.joplo'));
+export const writeProjectServerInfo = (projectDir: string, info: ServerInfo) => writeServerInfo(path.join(projectDir, '.joplo'), info);
+export const clearProjectServerInfo = (projectDir: string, pid: number) => clearServerInfo(path.join(projectDir, '.joplo'), pid);
+
 export function pidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);

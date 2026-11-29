@@ -3,6 +3,7 @@ import { Command, CommanderError, Option } from 'commander';
 import { formatBytes, terminalText } from './cloud-error.ts';
 import type { CloudDependencies } from './cloud.ts';
 import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
 import { componentIndex, componentDetails, findPluginTopic, JoploError, pluginSkillIndex, pluginSkillTopic, skillIndex, skillTopic } from '@joplo-app/core';
 import { projectPlugins } from './plugins.ts';
 import type * as Server from '@joplo-app/server';
@@ -94,7 +95,7 @@ export async function runCli(args: string[], deps: Dependencies = {}): Promise<n
     const { CloudClient } = await import('./cloud.ts');
     return new CloudClient(server, deps.cliVersion ?? await readCliVersion(), s => stderr(s + '\n'), s => secrets.add(s), { ...deps.cloud, format });
   };
-  const boardClient = async () => new (await import('./board.ts')).BoardClient(deps.cloud?.env ?? process.env);
+  const boardClient = async (dir = process.cwd()) => new (await import('./board.ts')).BoardClient(deps.cloud?.env ?? process.env, fetch, resolve(dir));
   const localInteractive = (outputFormat = 'text') => deps.interactive ?? (!!process.stdin.isTTY && !!process.stdout.isTTY && !process.env.CI && process.env.JOPLO_NONINTERACTIVE !== '1' && outputFormat !== 'json');
   const cloudCommand = (name: string) => program.command(name).option('--server <url>', 'Cloud server (overrides JOPLO_CLOUD_URL)');
   const confirmDeletion = async (interactive: boolean, question: string, yes: boolean | undefined) => {
@@ -160,7 +161,7 @@ export async function runCli(args: string[], deps: Dependencies = {}): Promise<n
   voiceCommand.command('select').description('Select this project’s voice source in the running board').argument('[dir]', 'Project directory', '.')
     .option('--profile <id>', 'Voice profile id (cloud, openai, elevenlabs, or a listed legacy id)').option('--browser', 'Use browser narration without a provider').addOption(format()).action(async (dir, opts) => {
       if (!!opts.browser === !!opts.profile) throw new JoploError('USAGE', 'Choose exactly one of --profile <id> or --browser');
-      const state = await (await boardClient()).selectVoice(resolve(dir), opts.browser ? null : opts.profile);
+      const state = await (await boardClient(dir)).selectVoice(resolve(dir), opts.browser ? null : opts.profile);
       if (opts.format === 'json') json(result(resolve(dir), 'Voice source selected', state));
       else line(opts.browser ? 'Selected browser narration.' : `Selected voice profile ${opts.profile}.`);
     });
@@ -366,7 +367,7 @@ export async function runCli(args: string[], deps: Dependencies = {}): Promise<n
       }
     });
   const localReviewWrite = async (dir: string, opts: import('./board-review.ts').LocalReviewWriteOptions & { format?: string }) => {
-    const written = await (await import('./board-review.ts')).writeBoardReview(await boardClient(), resolve(dir), opts);
+    const written = await (await import('./board-review.ts')).writeBoardReview(await boardClient(dir), resolve(dir), opts);
     const summary = written.type === 'approved' ? `Approved ${written.sessionId}` : written.type === 'receipt' ? `Replied to ${opts.event} in ${written.sessionId}` : `Submitted feedback to ${written.sessionId}`;
     if (opts.format === 'json') json(result(resolve(dir), summary, written));
     else line(`${summary}\nRequest: ${written.requestId}`);
@@ -421,20 +422,20 @@ export async function runCli(args: string[], deps: Dependencies = {}): Promise<n
   boardCommand.command('projects').description('List projects registered in the running board').addOption(format()).action(boardProjects);
   boardCommand.command('list').description('Alias for board projects').addOption(format()).action(boardProjects);
   boardCommand.command('add').description('Add and compile a project in the running board').argument('[dir]', 'Project directory', '.').addOption(format()).action(async (dir, opts) => {
-    const added = await (await boardClient()).addProject(resolve(dir));
+    const added = await (await boardClient(dir)).addProject(resolve(dir));
     if (opts.format === 'json') json(result(added.id, 'Project added', added));
     else line(`Added ${added.id}\n${added.url}`);
   });
   boardCommand.command('remove').description('Remove a project record without deleting project files').argument('[dir]', 'Project directory or board project id', '.').option('--yes', 'Confirm record removal; required in non-interactive mode').addOption(format()).action(async (dir, opts) => {
     await confirmDeletion(localInteractive(opts.format), `Remove ${dir} from the board? Project files will not be deleted.`, opts.yes);
-    const removed = await (await boardClient()).removeProject(dir);
+    const removed = await (await boardClient(existsSync(resolve(dir)) ? dir : process.cwd())).removeProject(dir);
     if (opts.format === 'json') json(result(removed.id, 'Project record removed', { removed, filesDeleted: false }));
     else line(`Removed ${removed.id} from the board. Project files were not deleted.`);
   });
   boardCommand.command('appearance').description('Read or update board appearance (global without dir, project override with dir)').argument('[dir]', 'Project directory; omit for global defaults')
     .option('--theme <name>', 'Built-in or project theme name').option('--font <font>', 'hand, sans, serif, kai, or mono').option('--stroke <stroke>', 'rough or clean')
     .addOption(new Option('--reset <fields>', 'Reset theme, font, stroke, or all to inherited defaults').choices(['theme', 'font', 'stroke', 'all'])).addOption(format()).action(async (dir, opts) => {
-      const client = await boardClient(), settings = await client.settings();
+      const client = await boardClient(dir), settings = await client.settings();
       const changes = [opts.theme !== undefined, opts.font !== undefined, opts.stroke !== undefined, opts.reset !== undefined].filter(Boolean).length;
       if (!changes) {
         const data = { settings, scope: dir === undefined ? 'global' : 'project', projectId: dir === undefined ? null : (await import('./board.ts')).boardProjectId(resolve(dir)) };
@@ -454,7 +455,7 @@ export async function runCli(args: string[], deps: Dependencies = {}): Promise<n
   boardCommand.command('open').description('Open project source in the configured editor (not a browser playback command)').argument('[dir]', 'Project directory', '.').option('--at <location>', 'Source file:line[:column]; defaults to the current board selection').addOption(format()).action(async (dir, opts) => {
     const at = opts.at ?? (await readSelection(resolve(dir))).selection?.at;
     if (!at) throw new JoploError('USAGE', 'Pass --at <file:line[:column]>, or select an element in the board first');
-    await (await boardClient()).openEditor(resolve(dir), at);
+    await (await boardClient(dir)).openEditor(resolve(dir), at);
     if (opts.format === 'json') json(result(resolve(dir), 'Opened in editor', { at })); else line(`Opened ${at} in the configured editor.`);
   });
   program.command('resources').argument('[dir]', 'Project directory', '.').option('--work <qid>', 'Generate resources for one independent work key or qualified option id').option('--dry-run', 'List missing persistent resources and estimated credits').option('--allow-spend', 'Authorize the displayed generation estimates').addOption(format()).action(async (dir, opts) => {
@@ -536,15 +537,13 @@ export async function runCli(args: string[], deps: Dependencies = {}): Promise<n
         else stdout(skillTopic(topic));
       }
     });
-  program.command('dev').argument('[dir]', 'Project directory', '.').option('--port <port>', 'Port (default: 4790)', integer('port', 65535)).option('--open', 'Open the browser').action(async (dir, opts) => {
+  program.command('dev').description('Start an independent project board').argument('[dir]', 'Project directory', '.').option('--port <port>', 'Strict port (default: first free port from 4790)', integer('port', 65535)).option('--open', 'Open the browser').action(async (dir, opts) => {
     const startDev = await serverFunction('startDev');
-    // 看板直接发布到云端（D76）：把登录与 share() 注入看板进程；加入已有看板时由那个进程自己的 CLI 提供
+    // Each project's service receives its own CLI cloud bridge.
     const { cloudBridge } = await import('./cloud-bridge.ts');
     const cloud = cloudBridge({ version: deps.cliVersion ?? await readCliVersion(), deps: deps.cloud, build: async options => (await serverFunction('buildSite'))(options), render: () => serverFunction('renderStep') });
     const handle = await startDev({ projectDir: resolve(dir), port: opts.port, open: opts.open, log: s => stderr(oneLine(s) + '\n'), cloud });
     line(handle.url);
-    // 已有存活的看板：项目已注册进去，本进程直接退出（不启动第二个看板进程）
-    if (handle.attached) stderr(`Joined the running board. Open ${handle.url}\nThe existing board process hosts this project. Keep its terminal running: stopping it stops this link and feedback watch. If it exits, run joplo dev and feedback watch again.\n`);
     // stdout 只有地址（脚本会读）；在 stderr 告诉 Agent 用哪一条命令跟住这个项目的全部评审反馈。
     const shown = /^[\w./@:+-]+$/.test(dir) ? dir : `'${dir.replace(/'/g, `'\\''`)}'`;
     stderr(`Agents: stream reviewer feedback from this board with\n  npx joplo feedback watch ${shown} --local --follow --json\nIf you end your response while the user tests and your host wakes you when a background command ends, add --once (it prints how to resume with --since).\n`);

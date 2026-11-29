@@ -76,7 +76,8 @@ export function focusReplayDiagnostics(p: Project, sc: Scenario, emit: Emit): vo
     const f = tl[i + 1];
     if (st.kind === 'system' && f && f.subject === 'caption') {
       run.push(i);
-      if (p.mode === 'dev' && !st.effects.some((e) => e.type === 'stream' || e.type === 'complete') && !(st.effectHold && st.effectHold > 0)) {
+      const isClosingBeat = i > 0 && st.effects.some((e) => e.type === 'complete');
+      if (p.mode === 'dev' && !isClosingBeat && !st.effects.some((e) => e.type === 'stream') && !(st.effectHold && st.effectHold > 0)) {
         const prevExt = i === 0 ? sc.ext : sc.steps[i - 1]!.ext;
         const extChanged = st.ext !== undefined && JSON.stringify(st.ext) !== JSON.stringify(prevExt);
         const spoken = extChanged || st.mute ? undefined : (st.narrate?.trim() || st.say?.trim());

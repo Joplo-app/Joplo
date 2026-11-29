@@ -36,14 +36,16 @@ With layers, a cue switches the director to its target's layer when the step has
 3. **Local pointer**: when viewers need to know *which* field, *what order*, or *why*, pick one primary pointer — highlight(), callout(), mark(), or numbered().
 4. **Isolation or zoom**: use spotlight() only when surrounding chrome competes visually, and shot() only when the target is too small to read. Keep one frame across consecutive steps on the same subject.
 
+Optional focus lifecycle per beat (use only the phases a beat actually needs): orient (establish reference) → cue (point at object) → act (show state delta) → settle (keep outcome readable) → handoff (lead into next cognitive task). Never rely on color alone as a semantic channel: pair persistent text labels, symbols, or shape contrast so muted, paused, and color-blind viewing remain clear. When comparing multiple objects, the focus is the explicit relationship between them.
+
 ## Pacing rules
 1. One subject per step. If the caption needs "and", split the step.
-2. Context first: when a new screen appears, show the whole of it (or number its parts) before zooming into a corner.
+2. Minimal context first: remove irrelevant blocks before reaching for spotlight or zoom (see the progressive-budget few-shot in npx joplo skill story); show only the minimal reference needed to understand the current change.
 3. Same subject, same frame: when several steps talk about the same block, keep one shot; do not re-aim the camera every step.
 4. Zoom only when the detail is too small to read. Otherwise spotlight or highlight.
 5. One primary form per step (shot or spotlight), plus at most one callout or one numbered set.
 6. A callout explains why, in a few words. Never repeat the caption in it.
-7. If three steps in a row change nothing on stage, merge them or show something.
+7. If three steps in a row change nothing on stage, merge them or reveal a real delta (keep deliberate silent holds and static comparisons still).
 
 ## Anti-patterns → fixes
 - shot() on every click → remove it; the cursor and the result reveal already guide the eye.
@@ -68,4 +70,4 @@ flow('Plan a weekend trip', { start: '/' })
 Full example: examples/camping.
 
 Related topics: demo, plugins, check
-<!-- joplo-skill 0.9.0 sha256:61fd99ab5f2294beef6cf051370504031bd431f75e2d62ec9954b7e9217eca91 -->
+<!-- joplo-skill 0.9.0 sha256:97c305cf962599ab3162cb21f60f63bab7556603714baf9a9b224f88c0efdaf3 -->

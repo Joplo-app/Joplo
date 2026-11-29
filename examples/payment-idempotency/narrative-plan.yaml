@@ -1,0 +1,161 @@
+narrative:
+  version: "0.1"
+  task_type: product_feature
+  medium_intake:
+    chosen: interactive_joplo
+    rationale: "评审需要同时看清结账 UI 状态变化（尤其是超时未知态）与后端账务幂等检查的因果联动，并允许暂停试触同键重试与冲突边界。"
+  goal: "PM 与工程师能确认：网络超时不可直接断言付款失败、同幂等键重试在满足原子落账条件下不应重复扣款、边界条件完整，且明确演示不等于后端并发测试通过。"
+  audience:
+    role: "产品经理、前后端工程师与 QA 评审人"
+    assumed_known: [http_timeout, payment_order, idempotency_key]
+    misconceptions:
+      - "前端看到网络超时就可以直接提示用户‘付款失败’"
+      - "只要带了幂等键就无需关心并发、超期与请求体篡改"
+      - "演示能跑通重试流程就说明真实服务通过了并发测试"
+    time_budget_sec: 150
+  source_refs:
+    - id: spec_fictional_pay_v1
+      title: "虚构业务规范：支付重试与幂等评审样例（规范 §15）"
+      scope: "教学与评审 Fixture；非 Joplo 真实支付功能，不包含真实资金扣款或真实服务端执行"
+  claims:
+    - id: P1
+      kind: proposal
+      importance: critical
+      text: "用户点击付款后发生网络超时时，业务结果处于未知（UNKNOWN），界面不得直接断言付款失败。"
+      source_refs: [spec_fictional_pay_v1]
+      conditions: ["请求可能已到达服务端并完成扣款，仅响应丢失"]
+      uncertainty: "需通过同键重试或查单确认真实状态"
+      covered_by: [S1]
+      verification_status: proposed_spec
+    - id: P2
+      kind: proposal
+      importance: critical
+      text: "在服务端原子校验并记录唯一业务结果的前提下，使用同一订单 ID 与同一幂等键重试应返回既有结果，不触发二次扣款。"
+      source_refs: [spec_fictional_pay_v1]
+      conditions: ["同一 Idempotency-Key", "请求体/金额一致", "在键 TTL 有效期内", "服务端具原子唯一约束"]
+      uncertainty: "真实实现仍需并发竞态与故障注入测试验证"
+      covered_by: [S2, S3]
+      verification_status: proposed_spec
+    - id: P3
+      kind: proposal
+      importance: critical
+      text: "必须显式处理四类边界：新键（新请求）、同键改参数（409 冲突）、前序仍在处理（202 未决）、幂等键超期（TTL 失效）。"
+      source_refs: [spec_fictional_pay_v1]
+      conditions: ["其中 409 策略与超期策略需评审确认"]
+      uncertainty: "超期后自动查单还是拒绝尚未最终拍板（已列为 question）"
+      covered_by: [S4]
+      verification_status: pending_review
+    - id: P4
+      kind: illustrative_model
+      importance: critical
+      text: "本演示全部请求响应均由 mock() 预设模拟，绝不证明真实支付服务已通过高并发、断网或超期测试。"
+      source_refs: [spec_fictional_pay_v1]
+      conditions: ["所有真实并发/竞态测试状态为 not_run"]
+      uncertainty: "真实系统可靠性取决于后端实现与自动化测试"
+      covered_by: [S5]
+      verification_status: not_run
+  concepts:
+    - id: timeout_uncertainty
+      requires: [http_timeout]
+    - id: idempotent_replay
+      requires: [timeout_uncertainty, idempotency_key]
+    - id: idempotency_boundaries
+      requires: [idempotent_replay]
+  scenes:
+    - id: S1
+      slice_key: timeout_unknown
+      goal: "展示点击付款后网络超时，业务结果标为未知而非失败"
+      checkpoint: true
+      beats:
+        - id: B1
+          cognitive_task: action_reaction_meaning
+          claim_ids: [P1]
+          requires: [http_timeout]
+          introduce: [timeout_uncertainty]
+          primary_focus: pay_status
+          retain_entities: [order_card, pay_status]
+          state_delta: "用户点击付款 → 网关超时 → 状态变为「结果未知 · 请勿换单重付」"
+          pacing: { mode: auto_with_hold, density: medium }
+          evidence_kind: proposal
+    - id: S2
+      slice_key: retry_compare
+      goal: "保留同一订单 ID，对照用户重试请求与后端已落账结果"
+      checkpoint: true
+      beats:
+        - id: B2
+          cognitive_task: compare_views
+          claim_ids: [P2]
+          requires: [timeout_uncertainty]
+          introduce: [idempotent_replay]
+          primary_focus: e_retry_api
+          retain_entities: [order_card, pg_ledger]
+          state_delta: "前端保留 ORD-2026-8841 与 idem_8841_v1 发起重试；后端已有 1 条已扣款记录"
+          pacing: { mode: auto_with_hold, density: medium }
+          evidence_kind: proposal
+    - id: S3
+      slice_key: idempotent_hit
+      goal: "展示原子幂等检查命中既有记录并返回结果，扣款次数保持 1 次"
+      checkpoint: true
+      beats:
+        - id: B3
+          cognitive_task: verify_invariant
+          claim_ids: [P2]
+          requires: [idempotent_replay]
+          introduce: []
+          primary_focus: pg_ledger
+          retain_entities: [order_card, pg_ledger]
+          state_delta: "命中 idem_8841_v1 → 返回既有成功单据，扣款次数锁定 1 次（不重复扣费）"
+          pacing: { mode: auto_with_hold, density: medium }
+          evidence_kind: proposal
+    - id: S4
+      slice_key: boundaries
+      goal: "显式呈现新键、键冲突、状态未决与键超期四大边界"
+      checkpoint: true
+      beats:
+        - id: B4
+          cognitive_task: inspect_boundaries
+          claim_ids: [P3]
+          requires: [idempotent_replay]
+          introduce: [idempotency_boundaries]
+          primary_focus: boundary_compare
+          retain_entities: [order_card, boundary_compare]
+          state_delta: "依次展示 409 参数冲突、202 处理中未决、新键新建、TTL 超期兜底"
+          pacing: { mode: auto_with_hold, density: high }
+          evidence_kind: proposal
+    - id: S5
+      slice_key: try_and_checklist
+      goal: "提供可选试用与真实测试清单，明确演示不等于通过并发测试"
+      checkpoint: true
+      beats:
+        - id: B5
+          cognitive_task: verify_and_bound
+          claim_ids: [P4]
+          requires: [idempotency_boundaries]
+          introduce: []
+          primary_focus: test_checklist
+          retain_entities: [order_card, test_checklist]
+          state_delta: "展示 3 项 not_run 并发/超期实测清单 + 3 题可选验收自检 + 暂停可点重试/冲突体验"
+          pacing: { mode: auto_with_hold, density: medium }
+          evidence_kind: illustrative_model
+  losses:
+    - item: "第三方支付通道对账、异步回调签名校验与退款冲正流程"
+      disposition: deferred
+      reason: "本评审聚焦前端重试与服务端幂等键契约"
+      impact: "上线前需另行评审异步回调与日终对账方案"
+      mainline_cue: "Scene 5 测试清单标明异步对账为后续必验项"
+  validation:
+    - claim_id: P1
+      method: explanation
+      optional: true
+      prompt: "用户看到网络超时提示时，系统能否直接断言付款失败？"
+      expected: "不能；超时说明结果未知，服务端可能已经完成扣款。"
+    - claim_id: P2
+      method: prediction
+      optional: true
+      prompt: "同一幂等键在满足定义条件（原子校验、同请求体、未超期）下重复请求，是否会再次扣款？"
+      expected: "不应再次扣款；服务端应返回既有业务结果。"
+    - claim_id: P4
+      method: transfer
+      optional: true
+      prompt: "本 Joplo 演示顺利跑通，是否足以证明真实后端服务已通过并发竞态测试？"
+      expected: "不能；演示仅使用模拟响应，真实并发、锁竞争与超期行为必须由自动化测试验证。"
