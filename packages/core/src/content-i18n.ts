@@ -155,6 +155,12 @@ function mapProject(p: Project, visit: Visit): Project {
       ...(o.audience !== undefined ? { audience: visit(o.audience, 'text', o.source) } : {}),
       roles: arr(o.roles, r => ({...r,name:visit(r.name,'text',o.source),...(r.desc ? {desc:visit(r.desc,'text',o.source)} : {})})),
       layers: obj(o.layers, (l) => ({ ...l, title: visit(l.title, 'text', o.source) })),
+      ...(o.context ? {
+        context: {
+          ...(o.context.sources ? { sources: obj(o.context.sources, (s) => ({ ...s, title: visit(s.title, 'text', o.source), ...(s.citation ? { citation: visit(s.citation, 'text', o.source) } : {}) })) } : {}),
+          ...(o.context.evidence ? { evidence: obj(o.context.evidence, (ev) => ({ ...ev, statement: visit(ev.statement, 'text', o.source), ...(ev.conditions ? { conditions: arr(ev.conditions, (c) => visit(c, 'text', o.source)) } : {}), ...(ev.unknowns ? { unknowns: arr(ev.unknowns, (u) => visit(u, 'text', o.source)) } : {}) })) } : {}),
+        },
+      } : {}),
     })),
     // 创作侧信息（看板与评审里显示；发布站不带，所以发布 IR 里收不到也不带译文）
     cases: obj(p.cases, (c) => ({ ...c, title: visit(c.title, 'text', c.source), expected: t(c.expected, visit, c.source) ?? '' })),

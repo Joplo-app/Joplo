@@ -447,3 +447,49 @@ test('WORK_TEXT_ONLY_STAGE flags multi-step layout-only card decks and ignores e
   rich.scenes[scene]!.root.children![0] = { id: 'cmp', type: 'ui:Compare', source: 'features/invite/works/a-modal.tsx:10:7' };
   expect(validate(rich, { mode: 'structure', workId: a }).diagnostics.filter(d => d.code === 'WORK_TEXT_ONLY_STAGE')).toEqual([]);
 });
+
+test('SCENE_TEXT_ONLY_SLIDE flags annotation+card-only layers even when another layer has a chart, and single-step static lectures trigger NARRATION_STATIC_BEAT', () => {
+  const p = fixture();
+  const s = p.scenes[scene]!;
+  // A 3-card + Badge + Alert PPT slide (>= 12 layout/text/annotation nodes) should fail SCENE_TEXT_ONLY_SLIDE
+  // even though another scene in the same work has interactive/expressive components.
+  s.root = {
+    id: 'slide', type: 'ui:Stack', source: 'works/limits.tsx:10:5',
+    children: [
+      { id: 'h1', type: 'ui:Text', source: 'works/limits.tsx:10:7' },
+      { id: 'b1', type: 'ui:Badge', source: 'works/limits.tsx:11:7' },
+      { id: 'c1', type: 'ui:Card', source: 'works/limits.tsx:12:7', children: [{ id: 't1', type: 'ui:Text', source: 'works/limits.tsx:13:9' }, { id: 't1b', type: 'ui:Text', source: 'works/limits.tsx:13:15' }] },
+      { id: 'c2', type: 'ui:Card', source: 'works/limits.tsx:14:7', children: [{ id: 't2', type: 'ui:Text', source: 'works/limits.tsx:15:9' }, { id: 't2b', type: 'ui:Text', source: 'works/limits.tsx:15:15' }] },
+      { id: 'c3', type: 'ui:Card', source: 'works/limits.tsx:16:7', children: [{ id: 't3', type: 'ui:Text', source: 'works/limits.tsx:17:9' }, { id: 't3b', type: 'ui:Text', source: 'works/limits.tsx:17:15' }] },
+      { id: 'a1', type: 'ui:Alert', source: 'works/limits.tsx:18:7', children: [{ id: 't4', type: 'ui:Text', source: 'works/limits.tsx:19:9' }] },
+    ],
+  };
+  const slideDiag = validate(p, { mode: 'structure', workId: a }).diagnostics.filter(d => d.code === 'SCENE_TEXT_ONLY_SLIDE');
+  expect(slideDiag.some(d => d.ref?.id === scene)).toBe(true);
+
+  // Adding a kinetic prop clears SCENE_TEXT_ONLY_SLIDE for that scene
+  const kinetic = structuredClone(p);
+  kinetic.scenes[scene]!.root.children![1]!.props = { motion: 'rot_dot' };
+  expect(validate(kinetic, { mode: 'structure', workId: a }).diagnostics.filter(d => d.code === 'SCENE_TEXT_ONLY_SLIDE' && d.ref?.id === scene)).toEqual([]);
+
+  // Single-step static narration lecture calling done() is NO LONGER exempted from NARRATION_STATIC_BEAT
+  const lecture = structuredClone(p);
+  const scId = Object.keys(lecture.scenarios).find(k => lecture.scenarios[k]!.workId === a)!;
+  const sc = lecture.scenarios[scId]!;
+  sc.steps = [{
+    id: `${scId}#1`,
+    kind: 'system',
+    caption: '三个局限',
+    action: { type: 'event', name: 'Summary' },
+    effects: [{ type: 'complete', text: '已看清边界', outcome: 'success' }],
+    narrate: '更多循环不保证每道题单调变准，真实延迟和显存取决于具体硬件实现，没有实测我们绝不画性能曲线。',
+    ruleIds: [],
+    shots: [],
+    directorLayer: null,
+    forks: [],
+    marks: [],
+    source: 'works/limits.tsx:30:5',
+  }];
+  const staticBeat = validate(lecture, { mode: 'all', workId: a }).diagnostics.filter(d => d.code === 'NARRATION_STATIC_BEAT' && d.ref?.id === `${scId}#1`);
+  expect(staticBeat).toHaveLength(1);
+});

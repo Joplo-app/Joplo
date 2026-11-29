@@ -75,11 +75,11 @@ test('无服务端命令不触发动态 import；无效参数先拒绝', async (
 });
 
 
-test('joining a shared board explains host lifetime and recovery without claiming takeover', async () => {
-  const startDev = vi.fn().mockResolvedValue({ url: 'http://127.0.0.1:4790/#/project', attached: true, close: vi.fn() });
+test('dev starts an independent project board and prints only the feedback watch hint on stderr', async () => {
+  const startDev = vi.fn().mockResolvedValue({ url: 'http://127.0.0.1:4790/#/project', close: vi.fn() });
   const r = await run(['dev', 'project'], { startDev });
   expect(r.code).toBe(0);
   expect(r.stdout).toBe('http://127.0.0.1:4790/#/project\n');
-  expect(r.stderr).toContain('Keep its terminal running: stopping it stops this link and feedback watch.');
-  expect(r.stderr).toContain('If it exits, run joplo dev and feedback watch again.');
+  expect(r.stderr).toContain('npx joplo feedback watch project --local --follow --json');
+  expect(r.stderr).not.toContain('Joined the running board');
 });

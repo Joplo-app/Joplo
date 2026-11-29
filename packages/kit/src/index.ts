@@ -302,9 +302,28 @@ const flattenArgs = (args: readonly unknown[]): unknown[] => args.flat(Infinity)
 export type CardOpts = { sub?: string; points?: string[]; role?: string };
 export type CardArg = CardOpts | EffectDef | readonly CardArg[];
 
+export type EvidenceKind = 'source_fact' | 'observed_execution' | 'inference' | 'proposal' | 'illustrative_model' | 'unknown';
+export type TestStatus = 'passed' | 'failed' | 'not_run';
+export type ContextRefs = { evidence?: string[] };
+export type AudienceSource = { title: string; url?: string; citation?: string };
+export type AudienceEvidence = {
+  statement: string;
+  kind: EvidenceKind;
+  sourceRefs?: string[];
+  conditions?: string[];
+  testStatus?: TestStatus;
+  unknowns?: string[];
+};
+export type AudienceContext = {
+  sources?: Record<string, AudienceSource>;
+  evidence?: Record<string, AudienceEvidence>;
+};
+
 export type StepDef = {
   /** Stable identity within this scenario; independent of the playback position. */
   key?: string;
+  /** Optional public evidence/concept references attached to this step. */
+  context?: ContextRefs;
   kind: 'user' | 'system' | 'card';
   action:
     | { type: 'click'; target: string }
@@ -347,6 +366,8 @@ export type FlowOpts = {
   layer?: string;
   description?: string;
   expected?: string;
+  /** Optional scenario-wide public evidence/concept references. */
+  context?: ContextRefs;
   /**
    * 写法 v2：这个切片里每个模拟请求依次用哪个结果，例如 { sendInvite: ['timeout', 'ok'] }（第一次超时、第二次成功）。
    * 每次调用恰好用掉一个；没写的请求缺省用第一个结果。
@@ -395,6 +416,15 @@ export class Flow<Kind extends 'flow' | 'chapter' = 'flow'> {
     if (!step) throw new Error('flow.key() must follow a step');
     if (step.key !== undefined) throw new Error('This step already has a key');
     step.key = key;
+    return this;
+  }
+  /** Attach public evidence references (declared on work.context.evidence) to the preceding step. */
+  context(refs: ContextRefs): this {
+    const step = this.steps.at(-1);
+    if (!step) throw new Error('flow.context() must follow a step');
+    const prev = step.context ?? {};
+    const evidence = [...new Set([...(prev.evidence ?? []), ...(refs.evidence ?? [])])];
+    step.context = evidence.length ? { evidence } : {};
     return this;
   }
   click(target: string, ...args: StepArg[]): this {
@@ -515,6 +545,8 @@ export type WorkDef = {
   questions?: Record<string, QuestionDef>;
   coverage?: Record<string, CoverageDecl>;
 
+  /** 给观众看的公开证据、来源与术语词典（随构建发布，勿放内部评审备注）。 */
+  context?: AudienceContext;
   /** 只在独立作品：受众、角色、草稿与首页排序。 */
   /** 给观众看的受众说明，参与作者内容翻译。空字符串等于未写。 */
   audience?: string;

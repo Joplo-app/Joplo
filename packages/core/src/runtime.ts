@@ -23,3 +23,4 @@ export type { FeatureDiffManifest, DiffScenario, DiffStep } from './feature-diff
 export { autoCaptionMessages, automaticCaption } from './auto-caption.ts';
 
 export * from './playground.ts';
+export { contextFor, type ViewerContextSnapshot, type ResolvedContextEvidence, type ResolvedContextSource } from './context-view.ts';

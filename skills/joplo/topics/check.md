@@ -81,7 +81,8 @@ Example: features/invite/works/a.tsx:12:5  warning  UNBOUND_INTERACTIVE  Interac
 - SCENARIO_TOO_LONG (info): the scenario plays over 90 s at 1×. One scenario tells one thing: split it (happy path, then each recovery) or branch with fork(). npx joplo outline shows the pacing.
 - HAPPY_PATH_ONLY (info): every case is a main-flow case and every scenario succeeds. Ask about input, permission, async, and lifecycle cases (see cases), then add an error-and-recovery scenario. Do not invent behavior. This applies only to feature review; standalone explainers use work()/chapter() and have no cases.
 - STAGE_RAW_HTML_HEAVY (info): a stage renders mostly raw HTML fallback tags with no expressive plugin components or kinetic plugin properties, even though richer roles are already enabled. Run npx joplo components or read .claude/skills/joplo-plugins/SKILL.md and replace static HTML boxes with specialized primitives from your enabled plugins.
-- WORK_TEXT_ONLY_STAGE (info): a multi-step work builds its stages exclusively from layout and text containers with no expressive or interactive plugin components, plugin step effects, kinetic properties, or media tracks. Inspect .claude/skills/joplo-plugins/SKILL.md and combine richer visual carriers (topology, charts, metrics, comparisons, code/terminal, or interactive screens) instead of text-only panels.
+- WORK_TEXT_ONLY_STAGE (info): a multi-step work builds its stages exclusively from layout, text, or annotation containers with no expressive or interactive plugin components, plugin step effects, kinetic properties, or media tracks. Inspect .claude/skills/joplo-plugins/SKILL.md and combine richer visual carriers (topology, charts, metrics, comparisons, code/terminal, or interactive screens) instead of text-only panels.
+- SCENE_TEXT_ONLY_SLIDE (info): a single layer or route renders only layout, text, or annotation elements (such as badges and alerts — annotation roles do not count as a visual mechanism) with no specialized chart/diagram/code/interactive carrier, kinetic properties, or state-driven visual geometry. Rebuild that slide-like layer as a concrete mechanism, counter-example, or proportional chart rather than a text-card wall.
 - ROLE_UNKNOWN: A layer, card or say() role is not in the work or feature roles. Declare roles as { key: role('Name') }; see demo.
 - ICON_UNKNOWN: A layer icon is not a preset. Use one of window, browser, mobile, desktop, terminal, chat, agent, server, data, email, doc, flow; see demo.
 - FORK_UNKNOWN: fork must target another scenario key in the same work; it cannot reference itself.
@@ -92,7 +93,7 @@ Example: features/invite/works/a.tsx:12:5  warning  UNBOUND_INTERACTIVE  Interac
 - FOCUS_CONFLICT (warning): the step's shot frames one thing while a cue points outside it. Point both at the same thing, add the id to the shot, or split the step.
 - CALLOUT_TOO_LONG (warning): callout text over about 24 units (same count as captions). Say the reason in a few words; move the rest to explain().
 - FOCUS_IDLE (info): three or more system steps in a row change nothing on stage. Merge them, or enrich the stage with real visual progression (set() visible state, highlight, callout, shot) rather than adding subtle camera drift to mask an idle stage.
-- NARRATION_STATIC_BEAT (info): a system step narrates for about 4.5 s or longer while nothing changes on stage. Enrich the stage with progressive content (reveal a detail, highlight or call out an element, update visible state, or split into visual sub-beats) instead of leaving it static or adding cosmetic camera drift.
+- NARRATION_STATIC_BEAT (info): a system step narrates for about 4.5 s or longer while nothing changes on stage (including a single-step static narration lecture that calls done(); only multi-step closing beats are exempted). Enrich the stage with progressive content (reveal a detail, highlight or call out an element, update visible state, or split into visual sub-beats) instead of leaving it static or adding cosmetic camera drift.
 - INVALID_REDACT / AUTOFOCUS_INVALID: redact takes true/false or a condition (redact={not($.ui.revealed)}); config({ autoFocus }) takes true or false.
 - FROM_UNKNOWN / FROM_CYCLE / FROM_FAILED: from must name another scenario key in the same work, the dependency must not loop, and the preceding scenario must replay successfully. Fix that scenario first.
 - FROM_WITH_START: from already determines the starting route; remove start or start a separate story.
@@ -105,8 +106,7 @@ Read the relevant installed plugin skill for the visual component, its props and
 - UNKNOWN_PLUGIN_NODE: An edge, transition, or message endpoint is not a node / group / state / participant id in the same diagram. Correct the endpoint ids.
 - UNKNOWN_PLUGIN_GROUP / PLUGIN_GROUP_CONFLICT / PLUGIN_GROUP_CYCLE: group="…" names a missing group, disagrees with the group the element is nested in, or makes groups contain each other. Use nesting or group=, not both. See diagram.
 - PLUGIN_EDGE_INTO_OWN_GROUP: An edge connects an element to a group that contains it. Connect to an element inside, or to another group.
-Read the relevant installed plugin skill for the visual component, its props and recovery rules.
-Read the relevant installed plugin skill for the visual component, its props and recovery rules.
+Read the relevant installed plugin skill for visual component props and recovery rules.
 - PLUGIN_LAYOUT_FAILED (warning): An opt-in automatic layout failed and fell back to a simple grid. Check its edges and groups, or switch to intentional manual composition.
 - THEME_UNKNOWN: config({ theme }) names neither a built-in nor themes/<name>.css. Use a built-in or add that CSS file; see Write a theme in demo.
 - ELEMENT_PROP: A component prop contains JSX. Use strings for icons, such as leftSection="+", and children for content.
@@ -114,8 +114,6 @@ Read the relevant installed plugin skill for the visual component, its props and
 - UNBOUND_INTERACTIVE: see the section below.
 - INVALID_CONDITION: when got a plain boolean, number, or string (when={!x}, when={mode === 'code'}). Use a condition such as when={eq($.ui.mode, 'code')}, or render conditionally in your code: {flag && <X/>}. See authoring.
 - DISABLED_WITHOUT_REASON: Add disabledReason explaining why the element cannot be used: a string, disabledReason="Only admins can invite", or a binding, disabledReason={$.ui.sendHint}.
-Read the relevant installed plugin skill for the visual component, its props and recovery rules.
-Read the relevant installed plugin skill for the visual component, its props and recovery rules.
 - INVALID_DISABLED_REASON: disabledReason got a number, condition, or other value. Use a string or a whole-value binding; for text that changes, set() it into state and bind it.
 - OUTCOME_MISMATCH: flow('Slice title', { outcome }) and done(…, outcome) disagree; the badge uses flow's. Make them agree (cancelled corresponds to other).
 - CASE_NOT_COVERED: Add a scenario or declare coverage truthfully. Ask about missing behavior first. The message names high priority and the case's expected result, which is what the new scenario must end on.
@@ -128,6 +126,8 @@ Read the relevant installed plugin skill for the visual component, its props and
 - NOT_INTERACTIVE / NOT_A_FIELD: Choose the right component or action; input actions require value components.
 - ALREADY_COMPLETED / NOTHING_TO_GO_BACK: Fix steps after done, or add route navigation before back.
 - LOAD_FAILED / WRONG_EXPORT / INVALID_SCHEMA: Follow the message to fix imports, default exports, or field structure.
+- CONTEXT_REFERENCE_UNKNOWN / CONTEXT_EVIDENCE_INVALID: Fix public work.context / .context() references: evidence and source IDs must exist on the same work, source_fact requires sourceRefs, and observed_execution cannot combine with testStatus "not_run".
+- NARRATIVE_PLAN_INVALID / NARRATIVE_REFERENCE_UNKNOWN / NARRATIVE_PREREQUISITE_CYCLE / NARRATIVE_PREREQUISITE_GAP / NARRATIVE_CLAIM_UNCOVERED: When a project includes narrative-plan.yaml at its root, npx joplo check parses it and verifies slice_key, step_keys, claim_ids, source_refs, acyclic concept prerequisites along the real mainline playSequence order (optional autoplay: false branches cannot satisfy mainline prerequisites or critical claims), and critical-claim coverage. Projects without narrative-plan.yaml skip this check cleanly.
 
 ## UNBOUND_INTERACTIVE: is every interaction expressed?
 Read the relevant installed plugin skill for the visual component, its props and recovery rules.
@@ -138,5 +138,8 @@ Do not add fake steps just to silence the warning.
 
 When the user points to a stage element, read selection first for its exact location.
 
+## Scope of automated checks
+npx joplo check verifies schema, references, deterministic replay, focus conflicts, reading/voice timing, and stage-composition heuristics. It cannot verify factual accuracy, primary source truthfulness, mock-vs-real honesty, or human comprehension — always run the P0 epistemic-fidelity gates and manual review checklist in npx joplo skill story before handing over.
+
 Related topics: authoring, plugins, selection, diff
-<!-- joplo-skill 0.9.0 sha256:8da16be0fcc0aabd60ab2bc33af29b22f396d8e5721f23f50ebf9eaeb537ddf3 -->
+<!-- joplo-skill 0.9.0 sha256:c62e800e405eafe4eaa3b3d2ce36526eac7679da262508f4e8a8ecc60a504946 -->

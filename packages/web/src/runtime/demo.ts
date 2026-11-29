@@ -449,7 +449,11 @@ export class DemoController {
     const sc = p.scenarios[scenarioId]!;
     const r = this.safeStateAt(p, scenarioId, Math.max(0, Math.min(position, sc.steps.length)));
     const featureId = entryForWork(p, sc.workId)?.id ?? this.snap.featureId;
-    this.set({ featureId, scenarioId, workId: sc.workId, view: 'stage', state: r.state, playbackError: r.error, epoch: this.snap.epoch + 1, notice: opts.quiet ? null : { kind: 'switched', text: m.player.switchedToDataReset(sc.name) } });
+    this.set({
+      featureId, scenarioId, workId: sc.workId, view: 'stage', state: r.state, playbackError: r.error,
+      epoch: this.snap.epoch + 1,
+      notice: opts.quiet ? null : { kind: 'switched', text: m.player.switchedToDataReset(sc.name) },
+    });
     if (!opts.quiet) this.autoClear();
   }
 

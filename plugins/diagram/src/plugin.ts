@@ -12,6 +12,7 @@ import { advanceStates } from './state.ts';
 import { machineStates } from './machine.ts';
 import { componentLabels, inspectFields } from './inspect.ts';
 import { NODE_STATUSES, TONES, pulseDurationMs, type Tone } from './board/tokens.ts';
+import { validateManualEdgeProps } from './board/edge-routing.ts';
 import { blueprintTheme, juiceDarkTheme, juiceLightTheme, risoTheme, sketchTheme } from './board/themes.ts';
 
 export { trace, pulse, setStatus } from './effects.ts';
@@ -57,6 +58,10 @@ const hooks: PluginCompileHooks = {
     if (n.type === 'diagram:FlowEdge') {
       if (typeof n.props.from !== 'string' || !n.props.from || typeof n.props.to !== 'string' || !n.props.to) {
         report('DIAGRAM_EDGE_INVALID', '<FlowEdge> requires nonempty string "from" and "to" target ids', n.source);
+      }
+      const edgeId = typeof n.props.id === 'string' && n.props.id ? n.props.id : `${String(n.props.from ?? '')}->${String(n.props.to ?? '')}`;
+      for (const diag of validateManualEdgeProps(edgeId, n.props)) {
+        report('DIAGRAM_EDGE_INVALID', `<FlowEdge id="${edgeId}">: ${diag.message}`, n.source);
       }
       return n;
     }

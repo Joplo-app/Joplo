@@ -6,7 +6,8 @@ A demo is a short story a viewer follows without you: who wants what, what gets 
 It is not a feature tour. Plan it in a few lines before writing TSX, show the plan to the user, then build. Sources: docs/research/storytelling-and-demos.md.
 
 ## 1. Show the product working, not slides
-Joplo exists to demonstrate product behavior with visuals and motion. It is not a PPT tool: a demo made of text cards and bullet lists has failed, however good the text.
+Joplo exists to demonstrate product behavior and mechanisms with visuals and motion. It is not a PPT tool: a demo made of text cards, bullet lists, or multi-column summary walls has failed, however good the text.
+- Swap-order litmus test (for non-comparison screens): if a screen presents 3 static text panels whose order can be shuffled with zero loss to the argument (no shared comparison axis, baseline, or causal link), it is a slide deck, not an explanation. Rebuild it as physical movement, a concrete counter-example, proportional geometry, or a state change. (Controlled parallel comparisons may legitimately reorder options when they share one visible baseline, unit, and delta.)
 - Every step = Action (a click, typing, an incoming message, a system event) → Reaction (a new row, a status, a toast, a trace, an object moving) → Meaning (why this change matters to the user's goal or mental model). Skipping Meaning leaves viewers watching clicks without knowing what was proved.
 - Match the narrative spine to the job: product demos follow user state change (Context → Problem → target Outcome → Workflow → edge Behavior → open Decision); explainers build a mental model (shared premise AND → misconception or bottleneck BUT → mechanism & new trade-off THEREFORE, never a paper's Intro/Method/Results table of contents).
 - Show, do not tell: a claim like 'invites are fast' becomes the invite happening on screen; 'the queue absorbs spikes' becomes animated flow packets or a trace through the queue while the UI stays responsive.
@@ -31,14 +32,117 @@ flow('Invite a teammate', { start: '/members' })
 ```
 Backend behind the same feature: put a diagram layer alongside the UI (prefer intentional manual composition with edge flow pulses and node status updates; use opt-in auto-layout trace() for dense graphs or sequences — see npx joplo skill diagram), then drive it in .system('Send mail', 'The mail job runs in the background', ...) and show the failure plus the error the user sees. Full examples: examples/invite, examples/agent-arch.
 
-## 2. Plan the demo first (write it in your reply; ask only questions that change it, each with a default)
-- Audience: who watches (product review, design review, a customer, engineers) and what they must decide afterward.
-- One to three points: what viewers must believe after watching. Each point becomes a scenario or an A/B comparison, never a single step.
+## 2. Plan the demo first (keep the plan as an author file; surface only open decisions in your reply)
+Treat narrative design as a compiler phase BEFORE writing TSX: source → claim & information-loss ledgers → audience & observable goal → prerequisite map → cognitive-to-storyboard decisions → script & visual plan → TSX → fidelity & playback checks. Keep internal planning artifacts (such as narrative-plan.yaml or BEAT_SHEET.md) in the project for auditability; share only goal, key assumptions, and real choices in your reply, and never force viewers to read raw planning tables or fill upfront questionnaires.
+- Medium intake check: decide whether text, a static diagram, a plain code diff, a dynamic explainer, or an interactive Joplo show is the fastest accurate medium. Never force a show when one sentence or a static graphic is clearer.
+- Audience and observable goal: specify role, decision/task, assumed_known concepts, key prerequisites, likely misconceptions, time budget, and an observable behavior goal (for example "can predict the next value after a gated update and state what remains untested", never vague "understand X"). Use explicit revisable assumptions when details are missing.
+- Epistemic fidelity (claim ledger & information-loss ledger):
+  - Claim ledger: for every must-know claim record id, statement, kind (source_fact | observed_execution | inference | proposal | illustrative_model | unknown), source_refs, conditions, uncertainty, importance, covered_by (scene/beat), and verification_status. Only verified sources or actual runs earn source_fact or observed_execution; model self-confidence is never evidence. Downgrade unsupported claims to proposal/unknown or drop them.
+  - Information-loss ledger: record what was compressed, deferred, skipped, or simplified (item, disposition, reason, impact, mainline_cue, source_entry). Decision-critical risks and substantive limitations must NEVER be omitted as harmless or delayed for dramatic suspense.
+  - Mock vs real boundary: visually and verbally separate fictional specs, mocked responses, and illustrative teaching models from real execution and real tests. Label unexecuted checks not_run; never imply that a passing demo proves a passing concurrency or integration test.
+- Cognitive-to-storyboard compilation (how information structure, prerequisite distance, and complexity decide each beat):
+  - Delete-premise test: write one falsifiable judgment per critical claim, then delete a premise and re-run that judgment. If deleting it changes the answer, scope, or ship decision, that premise belongs on the mainline; otherwise move deep details to optional branches or read-only context.
+  - 1. Information structure decides where to look and when objects appear:
+    - Traceable proof only (source citations, test names, raw matrices): keep a short reliability marker beside the claim ("simulated / concurrency not_run") and offload the full ledger to optional read-only context instead of crowding every frame with badges and tables.
+    - Coordinate or task shift (e.g. tracing hops vs inspecting a code diff, or following one block vs comparing architectures): split into distinct work().layers with chapter/flow(..., { layer }). Give each layer a self-contained opening premise so direct chapter links work without replaying the prior chapter. Never split a "limits" or "summary" section into a static 3-card slide wall: demonstrate limits directly via concrete counter-examples, isolated unconnected observed points, or a physically disconnected "unmeasured" probe socket beside the mechanism.
+    - Sequential causality or feedback loops sharing coordinates: keep on one layer and reveal edges/nodes progressively as causality reaches them. Use a pan-and-zoom spatial canvas only when continuous spatial proximity itself carries evidence; when using discrete layers that still animate object flights or entrances, wrap each animated layer in a fixed-frame spatial canvas (drift off) so motion properties actually execute.
+    - Controlled comparison: keep one fixed view with identical input and shared explicit scale/domain (never auto-scale separate charts so an invariant bar visually shrinks when another bar grows); establish the baseline first, then reveal the second/third option step by step.
+    - Atomic joint facts (e.g. two writes inside one database transaction): present as one atomic boundary rather than splitting into two beats that accidentally teach a false intermediate failure window.
+  - 2. Prerequisite distance decides whether viewers must stop and learn:
+    - Known (viewer can point at the object and predict the operation): use directly; reuse the same label across chapters; avoid lecturing experts (expertise reversal).
+    - One hop away (known object, one missing relation or operation): bridge inline with zero extra clicks — demonstrate the concrete operation in plain words right beside the mechanism first (for example, an inline signed number line beside a return loop), then attach the formal term directly to that settled result. Never offload a load-bearing term onto a popup or click-to-open help detour.
+    - Multi-hop or unknown: if load-bearing under the delete-premise test, trace back to a known anchor and add short zero-click inline prerequisite beat(s) (or narrow the claim); if optional precision/formula, move to an optional branch (autoplay: false) or read-only sources/evidence so skipping it leaves every mainline judgment intact.
+    - Cache consistency: whenever an early simplified model is refined later, explicitly state what still holds and where the earlier simplification breaks down; never silently redefine a term or swap an entity's meaning.
+  - 3. Comprehension operation decides per-beat visible budget and pacing (authoring defaults, not a fabricated brain score):
+    - Plan what MUST NOT be visible yet on frame zero. Count every independently readable chunk on screen (extra badges, future nodes, test tables, side alerts — dimming or boxing clutter does not make it free). Start frame zero with only the minimal anchor (typically 1–3 meaningful chunks) and reveal later structures via when or a new layer only on the beat that motivates them.
+    - Recognize / repeated cycle: 1 primary focus + at most 1 familiar reference; short pointer or static label; no forced silence needed.
+    - First trace / counter-intuitive delta: 1 active change + at most 2 static references; point on beat k → run the change silently on beat k+1 (narrate(false) + hold(2.2) starting point) → name and conclude on beat k+2. Putting hold(2.2) on the same beat as long narration waits only max(hold, narration), so exclusive visual inspection needs its own silent beat.
+    - Controlled comparison / exception / attribution: 1 shared axis, 2–3 aligned options + stable baseline; keep the settled comparison still (hold(4) starting point) rather than adding fake motion or CSS pulse tricks to silence STILL hints. Never collapse a multi-point limits lecture into one long static narration step.
+    - Conflict order: fact fidelity & decision-critical limits → layer/perspective split → zero-click inline prerequisite bridge → per-beat visible budget. Never fix an overloaded screen by merely extending hold time.
+  - Abstraction ladder (L0 conclusion → L1 minimal local map → L2 mechanism → L3 boundaries & trade-offs → L4 raw evidence): treat L0–L4 as on-demand retrieval depth, not five mandatory screens.
+- Four task-specific narrative grammars (pick the one matching the job):
+  1. Concept / explainer: problem → concrete phenomenon → intuition → mechanism (conserved object, single variable per beat) → formal representation → limits & counter-examples. Ending: viewer can predict or explain a novel case.
+  2. Product feature / internal spec: user friction → target outcome → happy path (Action → Reaction → Meaning) → unknown/timeout/error states & boundaries → value, scope & open decisions. Ending: reviewer can verify rules and decide.
+  3. System / code change review: change intent → old behavior & exact failure window → minimal diff & new boundary (e.g. transaction or contract) → same-input crash/retry simulation → real test evidence (passed / failed / not_run) & remaining risks. Visuals locate and clarify causality; they never replace reading the diff and source. Ending: reviewer can approve, question, or request changes.
+  4. Option comparison / decision: shared goal & evaluation dimensions → identical inputs across options A/B → exact divergence point → honest trade-offs → unresolved uncertainty. Ending: viewer knows why to pick or defer.
+- Diagnostic few-shot (information structure + prerequisite bridge + progressive budget, engine-neutral):
+  Raw brief: explain state magnitude, a gate on a repeated update, and whether this makes training safe. Viewer can read a signed number line. Observable goal: predict the next value and state how far the evidence reaches.
+  - Relation 1 — magnitude of one number (1 hop from zero; recognize): show one illustrative point at -2 on a number line; count two units from zero BEFORE naming it magnitude 2.
+  - Relation 2 — fraction of a proposed change (2 hops: separate starting value from proposed delta, then scale the delta; first trace + controlled compare): keep the same scale; show full proposed move (-4 → -6) in silence first, reset to -2 leaving -6 as an outline, then move one quarter (-4 * 1/4 = -1 → -3) in silence BEFORE naming the control a gate.
+  - Relation 3 — real-model stability (missing evidence; scope bound) & formula (skippable): label the scalar example on frame one, state explicitly that a smaller scalar step does not prove training stability, and put the equation in an optional autoplay: false branch.
+  - Bad cut: open with a full layer tower, a red ceiling, a gate widget, and an equation while saying "the second pass explodes; the gate keeps training safe" — viewers cannot tell what the gauge measures, what the gate multiplies, or where the ceiling came from.
+  - Good cut (transfer check: from -2 with the same -4 proposal, take half → lands at -4 with magnitude 4; if a viewer halves -2 instead, repair the bridge before adding visuals):
+```ts
+import { $, chapter, fork, hold, narrate, patch, work, type JNode } from '@joplo-app/kit';
+
+// The enabled visual plugin builds stage using $.ui flags so nothing future appears on frame 0.
+export function makeGateWork(stage: JNode) {
+  const move = (value: number) => patch($.ui, { value, magnitude: 'Magnitude ' + Math.abs(value) });
+  return work({
+    title: 'What does a gate change?',
+    summary: 'Scalar teaching model, not a measured neural-network trace.',
+    pace: { systemLead: 0 },
+    stage,
+    state: { ui: {
+      value: -2, magnitude: 'Magnitude 2', ruler: false, showMagnitude: false,
+      proposed: false, showFullOutline: false, showGate: false, caveat: false,
+    } },
+    scenarios: {
+      anchor: chapter('Measure one number', { expected: 'Magnitude is distance from zero, not sign' })
+        .system('Start at -2', narrate('Start with one illustrative number at minus two.')).key('scalar')
+        .system('Count from zero', patch($.ui, { ruler: true, showMagnitude: true }),
+          narrate('Minus two sits two units from zero. Call that distance its magnitude.')).key('distance'),
+      full: chapter('Take the whole proposed move', { expected: 'Starting at -2 and moving -4 lands at -6' })
+        .system('Propose -4', patch($.ui, { proposed: true }),
+          narrate('Now propose moving four units left. Watch where the full move lands.')).key('propose')
+        .system('Move to -6', move(-6), narrate(false), hold(2.2)).key('full-move'),
+      gated: chapter('Take one quarter of the move', { expected: 'The gate scales the proposed move, not the old value' })
+        .system('Reset to -2', patch($.ui, { value: -2, magnitude: 'Magnitude 2', showFullOutline: true }),
+          narrate('Keep the old landing as an outline. From minus two, take one quarter of the same minus four move.')).key('reset')
+        .system('Move to -3', move(-3), narrate(false), hold(2.2)).key('quarter-move')
+        .system('Name the gate and scope', patch($.ui, { showGate: true, caveat: true }),
+          narrate('That fraction of the proposed move is the gate. One scalar step does not prove training stability.'),
+          fork('Optional: view equation', 'equation')).key('name-gate')
+        .system('Transfer: take half', patch($.ui, { value: -2, magnitude: 'Magnitude 2', showFullOutline: false }),
+          narrate('Try half of the same minus four move from minus two. Where does it land, and how far from zero?')).key('transfer-ask')
+        .system('Lands at -4', move(-4), narrate(false), hold(4)).key('transfer-answer'),
+      equation: chapter('View the equation', { autoplay: false, from: null })
+        .system('Substitute the step', narrate('Multiply minus four by one quarter to get minus one, then add it to minus two.'),
+          fork('Back to gated chapter', 'gated'), hold(4)).key('formula'),
+    },
+  });
+}
+```
+- One to three points: what viewers must verify or believe after watching. Break chapters by self-contained comprehension sub-goals rather than forcing one chapter per bullet.
 - Scenario list, one line per scenario: Given (who, where, starting state) → When (the user's actions) → Then (the visible result), plus how it opens and how it ends.
-- Length: a scenario is usually 5–12 steps, about 20–60 s at 1×. check flags one over 90 s; npx joplo outline prints every estimate. An estimate is the sum of each step's time plan: the action demonstration (cursor travel, press, typing or a 0.9 s system pause) plus the longer of its stay and its estimated narration, the same plan autoplay runs.
-- Minimal Decision Recipe (first reviewable draft in minutes): for a feature decision, do not build every screen, edge case, or voice track up front. Start with **1 thin happy path + 1 failure/recovery path + 1 contested boundary** on the smallest screen that proves the state change; add Option B only when a genuine trade-off needs comparing, and expand the remaining cases only after the reviewer checks the first round in the board.
-- Visual role mapping before TSX (compose plugins, avoid raw-HTML decks): inspect .claude/skills/joplo-plugins/SKILL.md and npx joplo components first, then assign each chapter or scenario beat a concrete visual carrier (spatial camera world, system topology, request sequence, lifecycle, statistical chart, key metrics, side-by-side comparison, live source/terminal, or interactive UI). Combine multiple enabled plugins across beats — and install missing companion plugins when needed — rather than repeating plain text panels or hand-built raw HTML boxes. Ground abstract mechanics on one concrete running specimen (one real request, order, or sentence), introduce new structure progressively (one causal change per beat), contrast stillness against motion to show reuse, and keep one visual subject per camera shot.
+- Length: a scenario is usually 5–12 steps, roughly 20–60 s at 1× as an initial pacing guideline (check flags one over 90 s; npx joplo outline prints every estimate, driven by action duration plus the max of dwell and narration). Always yield to actual reading and observation needs rather than forcing uniform step times.
+- Minimal Decision Recipe (first reviewable draft in minutes): for a feature decision, start with **1 thin happy path + 1 failure/recovery path** (plus any genuinely open boundary) on the smallest screen that proves the state change; add Option B only when a real trade-off needs comparing, and expand remaining cases after the first board check.
+- Visual role mapping & single-beat pilot before scaling chapters: inspect .claude/skills/joplo-plugins/SKILL.md and npx joplo components first, then define one compact visual system (safe area, fixed color-to-meaning map, and CJK/Latin/numeral type roles). Before building all chapters, build and render the single hardest or densest beat with real longest copy, run --audit-layout (zero TEXT_OVERLAP, LINE_CROSSES_TEXT, or TEXT_CLIPPED), and verify optical alignment and negative-space balance before expanding. Align visible content edges rather than wrapper rectangles; place units, conditions, and denominators directly beside values; replace lazy middle-dot term lists ("forecast · data · check") with explicit relationships ("forecast vs observed result"); keep author process notes and boilerplate footnotes off the main stage (in read-only work.context), while ALWAYS keeping decision-critical conditions, units, and denominators visibly attached beside the claim they qualify; and never crop or rescale evidence merely to force equal widths. Prefer a static comparison or trace whenever animation adds no causal clarity; never treat smooth interpolation as proof that discrete events occur continuously; never draw unscaled curves or decorative glow effects to imply performance gains or "model thinking". Ground abstract mechanics on one concrete running specimen, contrast stillness against motion to show reuse, and verify adjacent beats fail a swap test (if swapping visuals across adjacent beats still reads fine, the picture is not carrying the argument).
+- Optional comprehension verification: design at least one low-cost observable check across four levels (recognition → explanation → prediction → transfer) or a concrete review task (locating evidence, identifying risks or failure conditions). Checks must remain optional so viewers can complete the mainline without answering questions; mark unverified understanding as unknown, never infer mastery from dwell time or clicks, and never treat a wrong prediction as authorization to alter requirements.
 - Unsure how to frame it? Offer two or three one-line framings and let the user pick.
+- Candidate minimal plan file (lightweight author artifact, not a compiler schema):
+```yaml
+narrative:
+  version: "0.1"
+  task_type: concept_explanation # | product_feature | code_review | option_comparison
+  goal: "Observable behavior the viewer can demonstrate afterward"
+  audience: { role: "...", assumed_known: [], misconceptions: [] }
+  source_refs: []
+  claims:
+    - { id: C1, kind: source_fact, importance: critical, text: "...", source_refs: [], conditions: [], verification_status: verified }
+  concepts:
+    - { id: core_concept, requires: [] }
+  scenes:
+    - id: S1
+      goal: "..."
+      checkpoint: true
+      beats:
+        - { id: B1, cognitive_task: compare, claim_ids: [C1], requires: [], introduce: [core_concept], primary_focus: "...", retain_entities: [], state_delta: "...", pacing: { mode: auto_with_hold, density: medium }, evidence_kind: illustrative_model }
+  losses:
+    - { item: "...", disposition: deferred, reason: "...", impact: "..." }
+  validation:
+    - { claim_id: C1, method: prediction, prompt: "...", expected: "..." }
+```
 - Recreating an existing video, GIF or screen recording: read it before planning. Extract frames into contact sheets (for example ffmpeg -i ref.gif -vf "fps=1,tile=3x3" sheet%02d.png, written outside the project) and list its chapters, the states each chapter passes through and every on-screen sentence; those become slices, steps and narration (shared cases only for feature review). Map the reference's own chrome to the player's instead of redrawing it: its chapter label → chapter title (case title in feature review) and the player's step title, its bottom progress → the player's chapter list, its key badge → the host key record after .press(), its spoken captions → narrate()/say(). Ask about anything the reference does not show (chapters cut off, unseen states) instead of inventing it; replace third-party logos with neutral shapes.
 
 ## 3. PM lens: from a need to roles, goal, cases, and scenarios
@@ -104,9 +208,11 @@ A character speaking: .click('can_go', 'Ajie replies: I can go', say('Count me i
 Check: read every line aloud in order without looking at the screen. It should sound like one person telling one story, briskly.
 
 ## 7. Explainers and news-style demos (a topic, not a product)
-When the demo explains a topic (an election, a policy, a market move) instead of a product, the rules above still hold: every claim becomes a graphic that changes on screen, never a slide of bullets. The full method (package, hook, a continuous world, morphing objects, work()/chapter() default continuation, review): the installed explainer plugin skill.
+When the demo explains a topic (an election, a policy, a market move) instead of a product, the rules above still hold: every beat does real cognitive work through visible structure, state, or evidence, never a slide of bullets; static inspection is valid when it beats motion. The full method (package, hook, progressive views, conserved objects, work()/chapter() default continuation, review): the installed explainer plugin skill.
 - Arc: a hook naming what happened and who it happened to → the rule in about 30 seconds → the reveal (numbers change on screen) → a twist or context (history, base rates) → why it matters to the viewer → a short closing card. Write one chapter() slice per question under work().scenarios; the published site plays continuing chapters back to back without a countdown, like one video.
 - Chapter titles are what viewers read in the sidebar: write a question ('What is on the ballot?'), with expected describing what the viewer can now explain. The UI adds chapter numbers; standalone works need no option or cases.
+- Separate distinct analytical perspectives with work().layers and per-chapter layer: instead of bolting unrelated views onto one oversized pan-and-zoom spatial canvas. Reserve a single large spatial canvas for stories where continuous spatial proximity itself carries the meaning (such as zooming into one subsystem inside a larger map and pulling back for context); when discrete layers still need object flights or entrances, wrap each animated layer in its own fixed-frame spatial canvas (drift off) so motion runs natively without losing direct-link framing. Never split a "limits" or "comparison" chapter into a static 3-card text wall — demonstrate limits with a concrete counter-example, isolated unconnected observed points, or a disconnected "unmeasured" probe socket, and lock a shared numeric domain on comparison charts so invariant bars never shrink as another bar grows.
+- Self-contained comparison chapters: keep the shared premise (same input, baseline, and what is being compared) visibly anchored at the top, align every compared option on identical dimensions, and never drop an unintroduced axis onto a chart without first showing a concrete option that varies on that axis. Reveal options progressively across steps so deep-linking straight to any step still makes immediate sense without rewatching earlier chapters.
 - Graphics that carry the story: pick specialized primitives from your enabled plugins first (check .claude/skills/joplo-plugins/SKILL.md and npx joplo components for topology, sequence, lifecycle, chart, metric, comparison, code/terminal, and spatial camera capabilities); drop down to styled raw elements only for custom kinetic geometry (such as a seat chart filling up or tokens flying) that no enabled plugin covers, plus real licensed photos where evidence matters.
 - Facts: keep every number in one data module with its source and as-of time, show a source line on each graphic, separate called or projected results from final ones, and leave out what you cannot verify rather than hedging on screen.
 - Collect assets before drawing complex visuals: list the needed interface primitives, fonts, icons and sounds; prefer suitable reusable libraries or licensed assets over hand-built SVG or models. Keep redistributable files in assets/ and record each source URL, author, license and modifications in assets/SOURCES.md; retain license files and show attribution where required. A library license does not automatically establish the license of its bundled fonts, logos or samples. Scope third-party styles and embed required assets for offline playback.
@@ -120,12 +226,28 @@ When the demo explains a topic (an election, a policy, a market move) instead of
 - Start with one real asset and one fully playable chapter. Verify initial framing, a close-up, input, reset and a local build before commissioning a whole batch. Keep a spending ledger separate from estimates, and count the final bytes rather than prompt limits.
 - Explicitly distinguish the main sequence from optional branches and return paths. A closing menu may return to earlier chapters without making those chapters optional; verify autoplay order in the published player.
 
-## 8. Before handing over
+## 8. Before handing over: P0 hard gates, P1 rubric & review checklist
 - npx joplo outline: per entry, standalone slices and duration; for features, who it is for, the goal, each case with its expected result and coverage per work, and each scenario's steps, duration, opening and ending.
-- npx joplo check: CAPTION_TOO_LONG, EXPLAIN_TOO_LONG, DESCRIPTION_TOO_LONG, CARD_TEXT_TOO_LONG, SCENARIO_TOO_LONG, HAPPY_PATH_ONLY, CASE_NOT_COVERED (names the expected result).
+- npx joplo check: CAPTION_TOO_LONG, EXPLAIN_TOO_LONG, DESCRIPTION_TOO_LONG, CARD_TEXT_TOO_LONG, SCENARIO_TOO_LONG, HAPPY_PATH_ONLY, CASE_NOT_COVERED (names the expected result). Automated checks catch structural, replay, and timing bugs; they never prove factual accuracy or audience understanding.
+- P0 release hard gates (all 7 must pass; P1 polish scores never offset a P0 failure):
+  1. Zero uncorrected critical factual errors or misleading visuals;
+  2. Every critical claim's conditions, risks, and sources are covered or marked explicitly unknown (block release if missing evidence invalidates a key conclusion);
+  3. Mainline has no unrecoverable prerequisite gaps (skipping optional branches leaves mainline intact);
+  4. Key states and deltas stay observable, paused-readable, and replayable;
+  5. Mock, simulated, and illustrative content is visibly and verbally distinct from observed real execution;
+  6. Spoken narration, on-stage labels, and visual changes stay consistent in timing and meaning;
+  7. Existing playback, exploration, feedback, and export behavior remain intact.
+- P1 review rubric (score each 0 = missing/wrong, 1 = partial, 2 = met, citing concrete scene/beat evidence): narrative goal clarity, single-focus discipline, cognitive pacing, object permanence across scenes, visual-text contiguity, muted/color-blind accessibility, simplification source-back links, and verification usefulness.
+- Human review checklist:
+  - Can I state what this piece wants me to understand and why it matters?
+  - Can I spot the current focus, state delta, and link to the previous scene?
+  - Can I skip optional branches, pause on results, and trace back to primary evidence?
+  - Can I tell verified facts, assumptions, simulations, and unknowns apart?
+  - Can I explain the mechanism, predict a new case, or complete the real review task?
+  - Did I waste time on pointless UI choreography, animation waits, or hunting for references?
 - Read only the captions from start to end: do they tell the story? Then look only at key frames (npx joplo render --step-id …): does the screen show it without captions?
 - If the key frames look like slide thumbnails (mostly cards, bullet points, or a screen that never changes), rebuild those steps as actions and visible changes (section 1).
-- Tell the user which cases have no expected result yet and which options do not cover a high-priority case.
+- Tell the user which cases have no expected result yet, which options do not cover a high-priority case, and which claims or tests remain unverified or not_run.
 
 Related topics: authoring, cases, demo, focus
-<!-- joplo-skill 0.9.0 sha256:0eae25ab9f162fa395c69f7cb11d7a2b884afb673020bbb5bfe06eabb0823169 -->
+<!-- joplo-skill 0.9.0 sha256:472f12e1bb92d571cd2e94f95089f94226efaa4118fbe16a26fb8d834b24e576 -->

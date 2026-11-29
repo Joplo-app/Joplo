@@ -22,7 +22,7 @@ export const docs: Record<string, string> = {
   QueuePipe: 'label, engine?=kafka|rabbitmq|aws-sqs, partitions?, lag?, messages?; partitioned message queue conveyor',
   CacheNode: 'label, engine?=redis, hitRate?, ttl?; in-memory cache node with hit-rate gauge',
   ClusterBox: 'label, cloud?, badge?, tone?=info|accent|ok|warn|violet; dashed VPC/Region/K8s Namespace boundary container',
-  FlowEdge: 'from, to (data-jid ids), route?=curve|straight|elbow|ortho|arc|auto, fromSide?, toSide?, bend?, dashed?, bidirectional?, protocol?, label?, state?=idle|active|blocked|cached|error, tone?; DOM-anchored vector connector with board-wide port spreading, obstacle/header-aware orthogonal routing, parallel lane separation, and collision-free label placement (supports Rough.js in sketch mode and pulse() animation)',
+  FlowEdge: 'from, to (data-jid ids), route?=curve|straight|elbow|ortho|arc|auto, fromSide?, toSide?, fromOffset?, toOffset?, waypoints? ([{x,y}] px/%/"from"/"to"), labelOffset? ({at?,x?,y?}), bend?, dashed?, bidirectional?, protocol?, label?, state?=idle|active|blocked|cached|error, tone?; DOM-anchored vector connector with board-wide port spreading, obstacle/header/focus-aware routing, parallel lanes, collision-free labels, arc-length pulse, and full manual routing override',
   StickFigure: 'pose?=standing|coding|thinking|pointing|happy|confused|running|presenting|admin|team, label?, role?, tone?, size?; Excalidraw-style hand-drawn stick figure actor',
   StickyNote: 'title?, text?, author?, color?=yellow|pink|mint|sky|lavender|peach, tilt?, pin?, w?; tactile tilted Post-it sticky note',
   SpeechBubble: 'text?, speaker?, kind?=speech|thought|shout, tail?=left|right|bottom|top, tone?; directional speech or thought bubble',

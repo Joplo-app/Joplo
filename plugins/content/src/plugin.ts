@@ -150,6 +150,20 @@ const content = definePlugin({ skillTopics: { patterns: { description: 'Recipes 
     },
     frame(ctx) {
       const sceneNodes = ctx.scenes.map(scene => ({ id: scene.id, nodes: all(scene.root) }));
+      if (ctx.position === 0) {
+        const MOTION_PROPS = ['motion', 'enter', 'exit', 'enterStagger', 'exitStagger'];
+        const walkSurface = (node: PluginIRNode, insideSurface: boolean) => {
+          const nextSurface = insideSurface || node.type === 'content:Canvas' || node.type === 'content:ItemTrack';
+          if (!nextSurface && node.props) {
+            const used = MOTION_PROPS.filter(k => node.props?.[k] !== undefined);
+            if (used.length) {
+              ctx.report('MOTION_WITHOUT_SURFACE', `<${node.type} id="${node.id}"> sets ${used.join(', ')} outside a <Canvas> or <ItemTrack>, so no FLIP/enter motion will run. Wrap the stage in <Canvas> (from @joplo-app/plugin-content) or remove the unused motion prop.`, node.source, 'warning');
+            }
+          }
+          for (const child of node.children ?? []) walkSurface(child, nextSurface);
+        };
+        for (const scene of ctx.scenes) walkSurface(scene.root, false);
+      }
       for (const scene of sceneNodes) for (const node of scene.nodes) {
         if (node.type !== 'content:ItemTrack' || typeof node.props?.items !== 'string') continue;
         for (const issue of readTrack(ctx.resolveProps(node)).issues) ctx.report('ITEM_TRACK_INVALID', `<ItemTrack id="${node.id}"> at position ${ctx.position}: ${issue}`, node.source);

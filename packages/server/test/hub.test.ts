@@ -9,12 +9,18 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import * as vite from 'vite';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { JoploError, localReviewStatus } from '@joplo-app/core';
 import { listLocalReviews } from '@joplo-app/core/node';
-import { createHub, startDev, type Hub } from '../src/dev.ts';
-import { Registry, projectIdOf, readServerInfo, serverInfoFile, writeServerInfo } from '../src/home.ts';
+import { attachToRunning, createHub, startDev, type Hub } from '../src/dev.ts';
+import { Registry, clearProjectServerInfo, projectIdOf, projectServerInfoFile, readProjectServerInfo, readServerInfo, serverInfoFile, writeProjectServerInfo, writeServerInfo, writeSettings } from '../src/home.ts';
 import { missingError } from '../src/export-runtime.ts';
+
+vi.mock('vite', async importOriginal => {
+  const actual = await importOriginal<typeof import('vite')>();
+  return { ...actual, createServer: vi.fn(actual.createServer) };
+});
 
 const EXAMPLE = path.resolve(import.meta.dirname, '../../../examples/invite');
 const tmp = (p: string) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), p)));
@@ -91,17 +97,18 @@ describe('注册表与 server.json', () => {
   });
 });
 
-describe('一个进程，多个项目', () => {
+describe('explicit createHub multi-project API (legacy discovery)', () => {
   const home = tmp('joplo-home-');
   let a: string;
   let b: string;
-  let first: Awaited<ReturnType<typeof startDev>>;
+  let first: Hub;
   let port: number;
   let token: string;
   beforeAll(async () => {
     a = copy();
     b = minimal('第二个项目');
-    first = await startDev({ projectDir: a, port: 0, home, log: () => undefined });
+    first = await createHub({ port: 0, home, startedIn: a, log: () => undefined });
+    await first.addProject(a).slot!.ready;
     const info = readServerInfo(home)!;
     port = info.port;
     token = info.token;
@@ -111,19 +118,16 @@ describe('一个进程，多个项目', () => {
     for (const d of [a, b]) fs.rmSync(d, { recursive: true, force: true });
   });
 
-  it('连续两次 joplo dev：第二次只注册到已运行的看板（同一端口、同一进程），两个项目都在首页', async () => {
-    expect(first.attached).toBe(false);
+  it('explicit legacy attachment adds a project to a multi-project hub', async () => {
     expect(listLocalReviews(a).some(s => localReviewStatus(s) === 'open')).toBe(true);
     expect(readServerInfo(home)!.pid).toBe(process.pid);
-    const second = await startDev({ projectDir: b, port: 0, home, log: () => undefined });
-    expect(second.attached).toBe(true);
+    const second = (await attachToRunning(home, b, () => undefined))!;
     expect(new URL(second.url).port).toBe(String(port));
     expect(second.url).toContain(`#/${projectIdOf(b)}`);
     const list = (await req(port, { path: '/__joplo/projects' })).body.projects;
     expect(list.map((p: { dir: string }) => p.dir).sort()).toEqual([a, b].sort());
     // 注册表里两个都在，最近打开的在前
     expect(new Registry(home).list().map((r) => r.dir)).toEqual([b, a]);
-    await second.close(); // attached 的 close 不影响运行中的看板
     expect((await req(port, { path: '/__joplo/ping' })).body).toMatchObject({ joplo: true, pid: process.pid });
   }, 60_000);
 
@@ -132,11 +136,11 @@ describe('一个进程，多个项目', () => {
     expect((await req(port, { path: '/__joplo/ping' })).body).toMatchObject({ joplo: true, pid: process.pid, version });
     expect(readServerInfo(home)).toMatchObject({ version, dir: a });
     const same: string[] = [];
-    await startDev({ projectDir: b, port: 0, home, log: (s) => same.push(s) });
+    await attachToRunning(home, b, (s) => same.push(s));
     expect(same.join('\n')).toContain(`Joined the running board: Joplo ${version}, started in ${a} (pid ${process.pid})`);
     expect(same.join('\n')).not.toContain('!');
     const skew: string[] = [];
-    await startDev({ projectDir: b, port: 0, home, log: (s) => skew.push(s), version: '9.9.9' } as Parameters<typeof startDev>[0]);
+    await attachToRunning(home, b, (s) => skew.push(s), '9.9.9');
     const warn = skew.find((s) => s.includes('!'));
     expect(warn).toContain(`runs Joplo ${version}, this project uses 9.9.9`);
     expect(warn).toContain(`kill ${process.pid}`);
@@ -199,19 +203,143 @@ describe('一个进程，多个项目', () => {
 });
 
 describe('启动边界', () => {
-  it('server.json 指向已退出的进程：清掉并正常启动', async () => {
+  it('stale project discovery is replaced and removed on close', async () => {
     const home = tmp('joplo-home-');
-    writeServerInfo(home, { port: 1, pid: 2 ** 22 + 12345, token: 'stale' });
     const d = minimal('新');
+    writeProjectServerInfo(d, { port: 1, pid: 2 ** 22 + 12345, token: 'stale' });
     const h = await startDev({ projectDir: d, port: 0, home, log: () => undefined });
     try {
       expect(h.attached).toBe(false);
-      expect(readServerInfo(home)!.pid).toBe(process.pid);
+      expect(readProjectServerInfo(d)).toMatchObject({ pid: process.pid, dir: d });
+      expect(readProjectServerInfo(d)!.token).not.toBe('stale');
+      expect(readServerInfo(home)).toBeNull();
     } finally {
       await h.close();
     }
-    expect(readServerInfo(home)).toBeNull();
+    expect(readProjectServerInfo(d)).toBeNull();
   }, 60_000);
+
+  it('two projects own independent ports and discovery, retain user settings, and survive the other closing', async () => {
+    const home = tmp('joplo-home-'), a = copy(), b = minimal('B');
+    writeSettings(home, { version: 1, theme: 'clean', font: 'sans' });
+    const first = await startDev({ projectDir: a, home, version: '0.9.0', log: () => undefined });
+    let second: Awaited<ReturnType<typeof startDev>> | undefined;
+    try {
+      second = await startDev({ projectDir: b, home, version: '0.9.0', log: () => undefined });
+      const ai = readProjectServerInfo(a)!, bi = readProjectServerInfo(b)!;
+      expect([first.attached, second.attached]).toEqual([false, false]);
+      expect(ai.port).not.toBe(bi.port);
+      expect(ai.token).not.toBe(bi.token);
+      for (const [dir, info] of [[a, ai], [b, bi]] as const) {
+        expect(fs.statSync(projectServerInfoFile(dir)).mode & 0o777).toBe(0o600);
+        expect(info).toMatchObject({ pid: process.pid, version: '0.9.0', dir });
+        expect((await req(info.port, { path: '/__joplo/ping' })).body.version).toBe('0.9.0');
+        expect((await req(info.port, { path: '/__joplo/projects' })).body.projects.map((p: { dir: string }) => p.dir)).toEqual([dir]);
+        expect((await req(info.port, { path: '/__joplo/settings' })).body.settings).toMatchObject({ theme: 'clean', font: 'sans' });
+      }
+      expect(readServerInfo(home)).toBeNull();
+      expect(fs.existsSync(path.join(home, 'projects.json'))).toBe(false);
+      const crossProject = await req(ai.port, { method: 'POST', path: '/__joplo/projects', headers: json(ai.token), body: JSON.stringify({ dir: b }) });
+      expect(crossProject).toMatchObject({ status: 400, body: { error: { code: 'USAGE', message: expect.stringContaining('one project') } } });
+      expect((await req(ai.port, { path: '/__joplo/projects' })).body.projects.map((p: { dir: string }) => p.dir)).toEqual([a]);
+      expect(listLocalReviews(a).length).toBeGreaterThan(0);
+      await first.close();
+      expect(readProjectServerInfo(a)).toBeNull();
+      expect(readProjectServerInfo(b)).toEqual(bi);
+      expect((await req(bi.port, { path: '/__joplo/ping' })).status).toBe(200);
+    } finally {
+      await second?.close();
+      await first.close();
+    }
+    expect(readProjectServerInfo(b)).toBeNull();
+  }, 60_000);
+
+  it.each([undefined, '0.8.0', '0.9.0', '9.0.0'])('ignores global board version %s without registering or stopping it', async (version) => {
+    const home = tmp('joplo-home-'), dir = minimal('Independent');
+    const old = await createHub({ home, port: 0, version: version ?? '0.2.6', log: () => undefined, watch: false });
+    if (version === undefined) {
+      const info = readServerInfo(home)!;
+      delete info.version;
+      writeServerInfo(home, info);
+    }
+    new Registry(home).touch(minimal('Legacy record'));
+    const globalInfo = fs.readFileSync(serverInfoFile(home), 'utf8');
+    const globalProjects = fs.readFileSync(path.join(home, 'projects.json'), 'utf8');
+    let handle: Awaited<ReturnType<typeof startDev>> | undefined;
+    try {
+      handle = await startDev({ projectDir: dir, home, version: '0.9.0', log: () => undefined });
+      expect(handle.attached).toBe(false);
+      expect(readProjectServerInfo(dir)!.port).not.toBe(old.port);
+      expect((await req(old.port, { path: '/__joplo/ping' })).status).toBe(200);
+      expect(old.projects().map(p => p.dir)).not.toContain(dir);
+      expect(fs.readFileSync(serverInfoFile(home), 'utf8')).toBe(globalInfo);
+      expect(fs.readFileSync(path.join(home, 'projects.json'), 'utf8')).toBe(globalProjects);
+      await handle.close();
+      expect(fs.readFileSync(serverInfoFile(home), 'utf8')).toBe(globalInfo);
+    } finally { await handle?.close(); await old.close(); }
+  }, 60_000);
+
+  it('skips an occupied default port without touching the listener; an explicit port stays strict', async () => {
+    const blocker = http.createServer((_req, res) => res.end('still running'));
+    await new Promise<void>((resolve, reject) => { blocker.once('error', reject); blocker.listen(0, '127.0.0.1', resolve); });
+    const occupiedPort = (blocker.address() as { port: number }).port;
+    const create = (await vi.importActual<typeof import('vite')>('vite')).createServer;
+    const attempts: number[] = [];
+    // Remap default candidates to isolated sockets so this test never claims a user's board port.
+    const spy = vi.mocked(vite.createServer).mockImplementation(async config => {
+      if (config?.server?.port !== undefined) {
+        attempts.push(config.server.port);
+        return create({ ...config, server: { ...config.server, port: config.server.port === 4790 ? occupiedPort : 0 } });
+      }
+      return create(config);
+    });
+    const home = tmp('joplo-home-'), dir = minimal('Fallback'), logs: string[] = [];
+    let handle: Awaited<ReturnType<typeof startDev>> | undefined;
+    try {
+      handle = await startDev({ projectDir: dir, home, log: s => logs.push(s) });
+      expect(attempts).toEqual([4790, 4791]);
+      expect(handle.attached).toBe(false);
+      expect(logs.join('\n')).toContain(`http://127.0.0.1:${readProjectServerInfo(dir)!.port}/`);
+      expect((await req(occupiedPort, { path: '/' })).status).toBe(200);
+      spy.mockImplementation(create);
+      await expect(startDev({ projectDir: minimal('Explicit'), port: occupiedPort, home, log: () => undefined })).rejects.toMatchObject({ code: 'USAGE', details: { code: 'EADDRINUSE' }, message: expect.stringContaining(String(occupiedPort)) });
+      expect((await req(occupiedPort, { path: '/' })).status).toBe(200);
+    } finally {
+      spy.mockImplementation(create);
+      await handle?.close();
+      await new Promise<void>(resolve => blocker.close(() => resolve()));
+    }
+  }, 60_000);
+
+  it('falls back to a system-assigned port after 4790 through 4820 are occupied', async () => {
+    const create = (await vi.importActual<typeof import('vite')>('vite')).createServer, attempts: number[] = [];
+    const spy = vi.mocked(vite.createServer).mockImplementation(async config => {
+      if (config?.server?.port) {
+        attempts.push(config.server.port);
+        return { listen: async () => { throw Object.assign(new Error('occupied'), { code: 'EADDRINUSE' }); }, close: async () => undefined } as unknown as vite.ViteDevServer;
+      }
+      if (config?.server?.port === 0) attempts.push(0);
+      return create(config);
+    });
+    let handle: Awaited<ReturnType<typeof startDev>> | undefined;
+    try {
+      const dir = minimal('System port');
+      handle = await startDev({ projectDir: dir, home: tmp('joplo-home-'), log: () => undefined });
+      expect(attempts).toEqual([...Array.from({ length: 31 }, (_, i) => 4790 + i), 0]);
+      expect((await req(readProjectServerInfo(dir)!.port, { path: '/__joplo/ping' })).status).toBe(200);
+    } finally { spy.mockImplementation(create); await handle?.close(); }
+  }, 60_000);
+
+  it('project cleanup preserves discovery owned by another pid', () => {
+    const dir = minimal('Successor');
+    const info = { port: 1234, pid: process.ppid, token: 'successor' };
+    writeProjectServerInfo(dir, info);
+    clearProjectServerInfo(dir, process.pid);
+    expect(readProjectServerInfo(dir)).toEqual(info);
+    clearProjectServerInfo(dir, process.ppid);
+    expect(readProjectServerInfo(dir)).toBeNull();
+    expect(fs.readdirSync(path.join(dir, '.joplo'))).toEqual([]);
+  });
 });
 
 describe('导出', () => {

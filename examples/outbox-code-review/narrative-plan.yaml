@@ -1,0 +1,170 @@
+narrative:
+  version: "0.1"
+  task_type: code_review
+  medium_intake:
+    chosen: interactive_joplo
+    rationale: "此次变更涉及事务边界、进程崩溃窗口与至少一次投递（at-least-once）语义变化；将最小 diff 与同一订单的故障重放并排演示，可显著缩短 Reviewer 定位因果链的时间，同时不替代阅读完整 diff 与源码。"
+  goal: "Reviewer 看完后能准确回答：为何做此改动、关闭了哪个故障窗口、仍残留什么风险（Outbox ≠ exactly-once，需消费端幂等），以及哪些测试证据尚未运行（not_run）。"
+  audience:
+    role: "负责合并审批的后端工程师 / Tech Lead"
+    assumed_known: [db_transaction, message_broker, crash_recovery]
+    misconceptions:
+      - "加上 Transactional Outbox 就实现了端到端 exactly-once 投递"
+      - "动画里模拟了 crash/retry 成功就说明真实集成测试已经通过"
+    time_budget_sec: 140
+  source_refs:
+    - id: fictional_outbox_pr
+      title: "虚构变更样例：src/orders/confirm.ts（规范 §16）"
+      scope: "教学与评估 Fixture；非真实 Git commit，全部测试项标注 not_run"
+  claims:
+    - id: R1
+      kind: illustrative_model
+      importance: critical
+      text: "旧实现先提交 orders 表更新，再向事件总线发布消息；两者之间若进程崩溃或网络中断，订单已变 PAID 但下游事件永久丢失。"
+      source_refs: [fictional_outbox_pr]
+      conditions: ["虚构旧实现 src/orders/confirm.ts（V_OLD 第 4–7 行）"]
+      uncertainty: "无（该双写故障窗口是结构性问题）"
+      covered_by: [S1]
+      verification_status: illustrative_only
+    - id: R2
+      kind: proposal
+      importance: critical
+      text: "新实现将 orders 状态更新与 outbox_events 插入放入同一数据库事务，消除“写库成功但事件丢失”的窗口。"
+      source_refs: [fictional_outbox_pr]
+      conditions: ["orders 与 outbox_events 位于同一支持 ACID 事务的数据库实例"]
+      uncertainty: "需核查实际 ORM/连接池事务传播与锁超时行为"
+      covered_by: [S2]
+      verification_status: proposed_diff
+    - id: R3
+      kind: source_fact
+      importance: critical
+      text: "Transactional Outbox 只保证至少一次投递（at-least-once），绝不等同于 exactly-once；Relay 发布成功但在回写 sent 标记前崩溃时仍会重复投递，因此消费端必须具备幂等性。"
+      source_refs: [fictional_outbox_pr]
+      conditions: ["异步 Relay 轮询/CDC 投递模型"]
+      uncertainty: "下游所有消费者是否均已实现幂等尚未验证（unknown）"
+      covered_by: [S3, S4]
+      verification_status: verified
+    - id: R4
+      kind: unknown
+      importance: critical
+      text: "本虚构变更的单元测试、崩溃恢复集成测试、消费端幂等测试与数据库迁移锁检查均未真实执行（not_run）；本视觉演示仅辅助定位，绝不替代阅读完整 diff 与真实测试日志。"
+      source_refs: [fictional_outbox_pr]
+      conditions: ["真实 PR 审查时必须替换为实际 commit SHA、测试名与实跑状态"]
+      uncertainty: "真实代码在并发和迁移下的表现未知"
+      covered_by: [S4]
+      verification_status: not_run
+  concepts:
+    - id: dual_write_failure_window
+      requires: [db_transaction, message_broker]
+    - id: atomic_outbox_boundary
+      requires: [dual_write_failure_window]
+    - id: at_least_once_not_exactly_once
+      requires: [atomic_outbox_boundary, crash_recovery]
+  scenes:
+    - id: S1
+      slice_key: old_window
+      goal: "说明变更意图，展示旧代码直接双写及崩溃导致事件丢失的故障窗口"
+      checkpoint: true
+      beats:
+        - id: B1
+          cognitive_task: orient_intent
+          claim_ids: [R1]
+          requires: [db_transaction, message_broker]
+          introduce: [dual_write_failure_window]
+          primary_focus: order_code
+          retain_entities: [order_code, pr_meta]
+          state_delta: "高亮旧代码第 4–7 行：先写 DB 再发事件总线"
+          pacing: { mode: auto_with_hold, density: medium }
+          evidence_kind: illustrative_model
+        - id: B2
+          cognitive_task: expose_failure_window
+          claim_ids: [R1]
+          requires: [dual_write_failure_window]
+          introduce: []
+          primary_focus: outbox_board
+          retain_entities: [svc, pg_orders, mq]
+          state_delta: "同一订单 ORD-702：DB 已提交 PAID，发往 MQ 前崩溃 → 事件丢失"
+          pacing: { mode: auto_with_hold, density: medium }
+          evidence_kind: illustrative_model
+    - id: S2
+      slice_key: minimal_diff
+      goal: "展示最小 diff 与新的单数据库事务边界"
+      checkpoint: true
+      beats:
+        - id: B3
+          cognitive_task: inspect_diff
+          claim_ids: [R2]
+          requires: [dual_write_failure_window]
+          introduce: [atomic_outbox_boundary]
+          primary_focus: order_code
+          retain_entities: [order_code, pr_meta]
+          state_delta: "editCode 展示最小 diff：在 db.transaction 内同时更新 orders 并插入 outbox_events"
+          pacing: { mode: auto_with_hold, density: medium }
+          evidence_kind: proposal
+    - id: S3
+      slice_key: crash_retry
+      goal: "用同一订单 ORD-702 模拟崩溃重试，同时揭示重复投递风险（Outbox ≠ exactly-once）"
+      checkpoint: true
+      beats:
+        - id: B4
+          cognitive_task: silent_observe
+          claim_ids: [R2]
+          requires: [atomic_outbox_boundary]
+          introduce: []
+          primary_focus: outbox_board
+          retain_entities: [svc, pg_orders, pg_outbox, relay, mq]
+          state_delta: "业务进程在事务后崩溃；outbox 行已落库，Relay 静默重试补发成功"
+          pacing: { mode: silent_hold, density: medium, hold_sec: 2.2 }
+          evidence_kind: illustrative_model
+        - id: B5
+          cognitive_task: expose_residual_risk
+          claim_ids: [R3]
+          requires: [atomic_outbox_boundary]
+          introduce: [at_least_once_not_exactly_once]
+          primary_focus: consumer
+          retain_entities: [relay, mq, consumer]
+          state_delta: "Relay 发布后、回写 sent 前崩溃 → 下次重试触发重复投递：要求消费端幂等"
+          pacing: { mode: auto_with_hold, density: high }
+          evidence_kind: source_fact
+    - id: S4
+      slice_key: evidence_risks
+      goal: "呈现真实测试状态（not_run）、剩余风险与 Reviewer 审查核对清单"
+      checkpoint: true
+      beats:
+        - id: B6
+          cognitive_task: audit_evidence
+          claim_ids: [R3, R4]
+          requires: [at_least_once_not_exactly_once]
+          introduce: []
+          primary_focus: test_matrix
+          retain_entities: [test_matrix, risk_compare]
+          state_delta: "逐行展示 4 项 not_run 测试与 3 条待确认审查风险，并明确不替代源码与 diff"
+          pacing: { mode: auto_with_hold, density: medium }
+          evidence_kind: unknown
+  losses:
+    - item: "outbox_events 建表迁移脚本、索引设计与历史清理策略"
+      disposition: deferred
+      reason: "聚焦核心代码 diff 与投递语义"
+      impact: "合并前仍须人工审查 DDL 锁表风险与磁盘增长清理任务"
+      mainline_cue: "Scene 4 测试与风险矩阵显式列出 DDL 锁检查为 not_run"
+    - item: "Relay 并发抢锁（SELECT FOR UPDATE SKIP LOCKED）与死信队列细节"
+      disposition: deferred
+      reason: "不在本最小 diff 文件中"
+      impact: "多实例部署 Relay 时若缺行锁保护会放大重复投递"
+      mainline_cue: "Scene 4 风险对比中显式提醒检查 Relay 并发实现"
+  validation:
+    - claim_id: R1
+      method: explanation
+      optional: true
+      prompt: "这次改动关闭了旧代码里的哪一个具体故障窗口？"
+      expected: "关闭了‘orders 表更新已提交，但随后发布事件到消息总线前崩溃导致事件丢失’的双写故障窗口。"
+    - claim_id: R3
+      method: prediction
+      optional: true
+      prompt: "改用事务 Outbox 后，下游消费者是否就可以删掉自身的去重/幂等逻辑？"
+      expected: "不能；Outbox 只保证 at-least-once，不保证 exactly-once，Relay 崩溃重试仍会导致重复投递。"
+    - claim_id: R4
+      method: transfer
+      optional: true
+      prompt: "这份审查演示目前能否作为合并前的测试通过证据？"
+      expected: "不能；本例是虚构变更且所有测试均标注 not_run，合并前必须阅读完整 diff 并查看真实 CI 测试结果。"

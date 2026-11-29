@@ -20,14 +20,16 @@ import { en, type Dictionary } from '../i18n/en';
  * 本文件不引用它们，因此发布站的产物里不会出现（不变量 5）。
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { AppWindow, Bot, ChevronLeft, ChevronRight, ChevronsUpDown, Clapperboard, Database, FileText, Globe, Mail, MessageSquare, Monitor, Server, Smartphone, SquareTerminal, Workflow, GitFork, Cog, Ellipsis, Expand, Film, Gauge, Maximize, Minus, Pause, Play, Plus, RotateCcw, RotateCw, Share, Shrink } from 'lucide-react';
-import { roleOfScene, stepTouchesLayer, type LayerIcon, type Project, type RoleInfo, type Scenario } from '@joplo-app/core/runtime';
+import { AppWindow, BookOpen, Bot, Captions, CaptionsOff, ChevronLeft, ChevronRight, ChevronsUpDown, Clapperboard, Database, FileText, Globe, Mail, MessageSquare, Monitor, Server, Smartphone, SquareTerminal, Workflow, GitFork, Cog, Ellipsis, Expand, Film, Gauge, Maximize, Minus, Pause, Play, Plus, RotateCcw, RotateCw, Share, Shrink } from 'lucide-react';
+import { contextFor, roleOfScene, stepTouchesLayer, type LayerIcon, type Project, type RoleInfo, type Scenario } from '@joplo-app/core/runtime';
+import { ContextDrawer, useContextLabels } from './ContextDrawer';
+import { useSubtitlesEnabled } from './viewer-prefs';
 import type { DemoController, Snapshot } from '../runtime/demo';
 import { Stage, type ZoomApi } from '../renderer/Stage';
 import { Subtitle } from './Subtitle';
 import { isFullscreenKey, useFullscreen, useIdleVisible } from './fullscreen';
 import { UpNextCard, usePhoneLayout, WatchView, type Chapter, type SliceNaming } from './WatchView';
-import { spokenSubtitleFor, stepTitleFor } from './subtitle-content';
+import { shownIndex, spokenSubtitleFor, stepTitleFor } from './subtitle-content';
 import { StepTitle } from './StepTitle';
 import { coverFor, coverShown } from './cover-content';
 import { Curtain, curtainUp } from './Curtain';
@@ -287,11 +289,11 @@ function CompactTimeline({ snap, scenario, ctl }: { snap: Snapshot; scenario: Sc
 }
 
 /** 播放坞：⟲ ‹ 播放 › │ 时间线 │ 声音 · 速度 ▾ · 缩放 − 适应 +（18px 同心悬浮雕塑坞，零黑框）。 */
-function Dock({ snap, scenario, ctl, speed, onSpeed, L, zoom, voice }: { snap: Snapshot; scenario: Scenario | null; ctl: DemoController; speed: number; onSpeed?: (v: number) => void; L: BoardLayout; zoom: ReactNode; voice?: ReactNode }) {
+function Dock({ snap, scenario, ctl, speed, onSpeed, L, zoom, voice, extra }: { snap: Snapshot; scenario: Scenario | null; ctl: DemoController; speed: number; onSpeed?: (v: number) => void; L: BoardLayout; zoom: ReactNode; voice?: ReactNode; extra?: ReactNode }) {
   const { t: i18n } = useI18n();
 
   const off = !scenario || snap.view !== 'stage';
-  const hasRightControls = Boolean(voice || onSpeed || zoom);
+  const hasRightControls = Boolean(extra || voice || onSpeed || zoom);
   return (
     <div className="jb-dock-slab j-transport-bar flex h-[56px] shrink-0 items-center justify-start gap-1.5 rounded-[18px] px-2 font-jb" role="toolbar" aria-label={i18n.player.playbackControls} data-testid="controls">
       <div className="flex shrink-0 items-center gap-1">
@@ -302,6 +304,7 @@ function Dock({ snap, scenario, ctl, speed, onSpeed, L, zoom, voice }: { snap: S
       {scenario ? L.compactTimeline ? <CompactTimeline snap={snap} scenario={scenario} ctl={ctl} /> : <Timeline snap={snap} scenario={scenario} ctl={ctl} currentW={L.currentStepW} /> : <div className="flex-1" />}
       {hasRightControls ? (
         <div className="flex h-9 shrink-0 items-center gap-0.5 rounded-[12px] bg-[var(--juice-w6)] p-[3px]">
+          {extra}
           {voice}
           {onSpeed ? (
             <MenuButton
@@ -587,9 +590,23 @@ export function PlayerPage(p: PlayerPageProps) {
   const nextTargetId = next && 'target' in next.action ? next.action.target : null;
   // 字幕（D97）：画面底部正中，正在说的话；步骤标题条：左上角弹出再收成小圆点。都按正在播放的一步，否则刚执行完的一步
   const pos = state?.position ?? 0;
+  const shownPos = scenario ? shownIndex(scenario, pos, snap.activeStep) : 0;
   const subtitle = spokenSubtitleFor(scenario, pos, snap.activeStep, i18n, project);
   const stepTitle = stepTitleFor(scenario, pos, snap.activeStep, state?.completed ?? null, i18n);
   const narrating = snap.narration && subtitle && snap.narration.position === subtitle.index ? { waiting: !!snap.narration.waiting, fallback: !!snap.narration.fallback } : null;
+  // 观众阅读器：CC 字幕开关（仅隐藏字幕画面，不影响朗读/导出）与按需只读「来源与证据」抽屉
+  const [ccOn, toggleCc] = useSubtitlesEnabled();
+  const ctxLabels = useContextLabels();
+  const viewerCtx = contextFor(project, scenario?.id, shownPos);
+  const [contextOpen, setContextOpen] = useState(false);
+  const toggleContextDrawer = useCallback(() => {
+    if (!contextOpen) {
+      if ((snap.playing || snap.busy) && !snap.paused) ctl.pause(false);
+      setContextOpen(true);
+    } else {
+      setContextOpen(false);
+    }
+  }, [contextOpen, ctl, snap.playing, snap.busy, snap.paused]);
   // 幕布（D61）：第 0 步的场景封面、过渡卡；铺满舞台区域，不进手机外框
   const cover = coverShown(scenario, pos, snap.playing, snap.activeStep, snap.freeMode) ? coverFor(project, scenario?.id, i18n) : null;
   const curtainOn = !!scenario && curtainUp(project, scenario.id, pos, cover);
@@ -721,8 +738,13 @@ export function PlayerPage(p: PlayerPageProps) {
           playground={!curtainOn && snap.freeMode ? <PlaygroundNotice ctl={ctl} snap={snap} /> : undefined}
           hud={scenario && !video ? (
             <>
-              <StepTitle title={stepTitle} clock={ctl.clock} animate={!ctl.reducedMotion} onFork={(f) => ctl.setScenario(f.scenarioId, f.at)} />
-              <Subtitle content={subtitle} animate={!ctl.reducedMotion} narrating={narrating} />
+              <StepTitle
+                title={stepTitle}
+                clock={ctl.clock}
+                animate={!ctl.reducedMotion}
+                onFork={(f) => ctl.setScenario(f.scenarioId, f.at)}
+              />
+              <Subtitle content={ccOn ? subtitle : null} animate={!ctl.reducedMotion} narrating={narrating} />
             </>
           ) : undefined}
           watermark={p.watermark}
@@ -798,11 +820,43 @@ export function PlayerPage(p: PlayerPageProps) {
         </div>
       ) : null}
       {p.stageOverlay?.(shownScene?.id ?? null)}
+      {!video ? <ContextDrawer open={contextOpen} ctx={viewerCtx} dark={full} onClose={() => setContextOpen(false)} /> : null}
       {/* 下一章倒计时（连续播放）；手机视图由 WatchView 自己放 */}
       {!video ? <UpNextCard ctl={ctl} snap={snap} variant="corner" /> : null}
     </div>
   );
   const stageArea = renderStage(false);
+
+  const readerControls = (size: 28 | 32, compact: boolean) => (
+    <>
+      <Btn
+        icon={ccOn ? <Captions className="size-3.5" /> : <CaptionsOff className="size-3.5" />}
+        label={ccOn ? ctxLabels.ccOn : ctxLabels.ccOff}
+        iconOnly
+        variant="ghost"
+        size={size}
+        sound="tap"
+        selected={ccOn}
+        className={size === 28 ? 'h-[30px] w-[30px] rounded-[9px]' : 'rounded-[9px]'}
+        onClick={toggleCc}
+        data-testid="cc-toggle"
+      />
+      {viewerCtx.hasAny ? (
+        <Btn
+          icon={<BookOpen className="size-3.5" />}
+          label={ctxLabels.drawerButton}
+          iconOnly={compact}
+          variant="ghost"
+          size={size}
+          sound="tap"
+          selected={contextOpen}
+          className={size === 28 ? 'h-[30px] rounded-[9px] px-2 text-[12px] font-medium' : 'rounded-[9px]'}
+          onClick={toggleContextDrawer}
+          data-testid="context-toggle"
+        />
+      ) : null}
+    </>
+  );
 
   if (p.watch && phone.layout)
     return (
@@ -812,7 +866,7 @@ export function PlayerPage(p: PlayerPageProps) {
         ctl={ctl}
         snap={snap}
         scenario={scenario}
-        subtitle={subtitle}
+        subtitle={ccOn ? subtitle : null}
         stage={renderStage(true)}
         title={p.watch.title}
         brand={<Brand onClick={p.onBrand} href={p.brandHref} />}
@@ -821,9 +875,11 @@ export function PlayerPage(p: PlayerPageProps) {
         onChapter={p.watch.onChapter}
         onRestart={p.watch.onRestart}
         author={<AuthorLink author={p.author} />}
-        actions={<><AuthorLink author={p.author} /><LanguageMenu iconOnly />{p.actions}</>}
+        actions={<>{readerControls(28, true)}<AuthorLink author={p.author} /><LanguageMenu iconOnly />{p.actions}</>}
         voice={p.voice}
         flash={p.flash}
+        overlay={<ContextDrawer open={contextOpen} ctx={viewerCtx} dark onClose={() => setContextOpen(false)} />}
+        immersiveActions={readerControls(28, true)}
       />
     );
 
@@ -849,7 +905,7 @@ export function PlayerPage(p: PlayerPageProps) {
         <div ref={barRowRef} className="relative flex h-16 shrink-0 items-center justify-center px-6">
           {scenario ? (
             <div className={cn('flex max-w-full justify-center transition-opacity duration-300', idle.visible ? 'opacity-100' : 'pointer-events-none opacity-0')} data-visible={idle.visible ? '' : undefined} onMouseMove={idle.poke}>
-              <FullscreenBar snap={snap} scenario={scenario} ctl={ctl} speed={speed} onSpeed={p.onSpeed} layers={useCam ? layers : []} viewLayer={viewLayer} director={director} onLayer={(id) => p.onLayer(id)} onDirector={toggleDirector} onExit={toggleFull} avail={barRowW - 48 - (barRowW >= 1280 ? 2 * 300 : 0)} actions={p.fullscreenVoice || p.fullscreenActions ? <>{p.fullscreenVoice}{p.fullscreenActions}</> : undefined} />
+              <FullscreenBar snap={snap} scenario={scenario} ctl={ctl} speed={speed} onSpeed={p.onSpeed} layers={useCam ? layers : []} viewLayer={viewLayer} director={director} onLayer={(id) => p.onLayer(id)} onDirector={toggleDirector} onExit={toggleFull} avail={barRowW - 48 - (barRowW >= 1280 ? 2 * 300 : 0)} actions={<>{readerControls(32, true)}{p.fullscreenVoice}{p.fullscreenActions}</>} />
             </div>
           ) : null}
           {/* 快捷键提示（宽屏时在右侧，随控制条一起淡出） */}
@@ -946,7 +1002,7 @@ export function PlayerPage(p: PlayerPageProps) {
               {completed ? <div className="flex justify-end"><AuthorLink author={p.author} /></div> : null}
             </div>
           </div>
-          <Dock snap={snap} scenario={scenario} ctl={ctl} speed={speed} onSpeed={p.onSpeed} L={L} zoom={dockZoom} voice={p.voice} />
+          <Dock snap={snap} scenario={scenario} ctl={ctl} speed={speed} onSpeed={p.onSpeed} L={L} zoom={dockZoom} voice={p.voice} extra={readerControls(28, !L.wide)} />
         </main>
       </div>
       {p.drawer}

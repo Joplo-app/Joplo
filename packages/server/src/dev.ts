@@ -2,7 +2,7 @@ import { PluginKeyStore } from './plugin-keys.ts';
 import { binaryAssets } from './binary-assets.ts';
 import { inlineResources, referencedResources } from './local-resources.ts';
 /**
- * `joplo dev`：本机只运行一个看板进程（D39），同时服务多个项目。
+ * `joplo dev` starts an independent service for one project.
  *
  * - 界面：一个 Vite 开发服务（packages/web 源码或 @joplo-app/web 的 dist），HMR。
  * - 项目：每个项目一个不监听端口的 Vite 加载器（middlewareMode），ssrLoadModule 载入作者 TSX →
@@ -10,10 +10,10 @@ import { inlineResources, referencedResources } from './local-resources.ts';
  * - 热更新：界面服务的文件监听覆盖所有已启动的项目目录；某个项目的文件变化 → 只重新编译这个项目 →
  *   HMR 自定义事件 `joplo:ir`（带 projectId）推送，看板只接收当前项目的事件。
  * - 记住项目：`<JOPLO_HOME>/projects.json`；运行中的看板：`<JOPLO_HOME>/server.json`（见 home.ts）。
- *   createDev 缺省不持久化（renderStep、测试）；startDev（CLI）持久化，并在已有存活看板时只注册、不启动第二个进程。
+ *   createDev does not persist by default; startDev writes discovery to <project>/.joplo/server.json.
  *
  * 安全（沿用 M0）：只监听 127.0.0.1；每个请求校验 Host；写接口校验 Origin、Content-Type 与本地令牌。
- * 端口被占用时直接报错（strictPort），不静默换端口。
+ * Explicit ports are strict; startDev automatically finds a free port when none was specified.
  */
 import { spawn } from 'node:child_process';
 import { bundlePluginRuntimes } from './build.ts';
@@ -29,7 +29,7 @@ import type { DevHandle, DevOptions } from './contract.ts';
 import { ExportHub, type ExportDeps } from './export.ts';
 import { VoiceHub } from './voice-http.ts';
 import { CLOUD_EVENT, CloudHub, type CloudBridge } from './cloud.ts';
-import { Registry, clearServerInfo, joploHome, normalizeSettings, pidAlive, projectIdOf, readServerInfo, readSettings, writeServerInfo, writeSettings, type BoardSettings, type ProjectRecord } from './home.ts';
+import { Registry, clearProjectServerInfo, clearServerInfo, joploHome, normalizeSettings, pidAlive, projectIdOf, readProjectServerInfo, readServerInfo, readSettings, writeServerInfo, writeSettings, type BoardSettings, type ProjectRecord } from './home.ts';
 import { compileProject, invalidateProjectModules } from './project.ts';
 import { SelectionBody, readSelection, resolveSelection, writeSelection } from './selection.ts';
 import { cssSourcePlugin, isProjectSource, joploProjectPlugin, kitAliases, locateWebAssets, realProjectDir } from './vite-shared.ts';
@@ -300,10 +300,16 @@ export type HubOptions = {
   watch?: boolean;
   /** 持久化目录（projects.json、server.json）；缺省 null：只在内存里记项目，不写 server.json。 */
   home?: string | null;
+  /** Keep the project registry in memory, independently of user-level settings. */
+  isolateProjects?: boolean;
+  /** Discovery directory; defaults to home. null disables discovery persistence. */
+  serverInfoDir?: string | null;
   /** 测试注入：导出用的 Playwright 载入、视频录制。 */
   exportDeps?: Partial<ExportDeps>;
   /** 启动这个看板的项目目录（写进 server.json，后来加入的 joplo dev 会说明）。 */
   startedIn?: string;
+  /** Override the board version consistently in ping and server.json (tests). */
+  version?: string;
   /** 直接发布到云端（D76）：由 CLI 注入；没有时看板禁用「发布到 Joplo Cloud」。 */
   cloud?: CloudBridge;
 };
@@ -340,11 +346,14 @@ export async function createHub(opts: HubOptions = {}): Promise<Hub> {
   const log = opts.log ?? ((m: string) => process.stderr.write(m + '\n'));
   const watch = opts.watch !== false;
   const port = opts.port ?? 4790;
+  const effectiveVersion = opts.version ?? serverVersion();
+  const serverInfoDir = opts.serverInfoDir === undefined ? opts.home : opts.serverInfoDir;
   const token = crypto.randomBytes(24).toString('hex');
   const web = locateWebAssets();
-  const registry: RegistryLike = opts.home ? new Registry(opts.home) : new MemoryRegistry();
+  const registry: RegistryLike = opts.home && !opts.isolateProjects ? new Registry(opts.home) : new MemoryRegistry();
   let memSettings: BoardSettings = { version: 1 };
   const slots = new Map<string, ProjectSlot>();
+  let isolatedProjectDir: string | null = null;
   let actualPort = port;
   let closed = false;
   let server: ViteDevServer;
@@ -367,7 +376,7 @@ export async function createHub(opts: HubOptions = {}): Promise<Hub> {
       const html = fs.readFileSync(path.join(web.appDir, 'index.html'), 'utf8');
       return `dist:${web.version}:${crypto.createHash('sha256').update(html).digest('hex').slice(0, 12)}`;
     }
-    return `source:${serverVersion()}`;
+    return `source:${effectiveVersion}`;
   })();
   /** Active source-mode plugin runtime files & package roots (for zero-reload plugin HMR). */
   const pluginEntries = new Map<string, { file: string; root: string }>();
@@ -565,6 +574,10 @@ export async function createHub(opts: HubOptions = {}): Promise<Hub> {
   function addProject(dirIn: string, o: { compile?: boolean } = {}) {
     const dir = realProjectDir(dirIn);
     if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw new JoploError('NOT_FOUND', `Project directory does not exist: ${dir}`);
+    if (opts.isolateProjects) {
+      if (isolatedProjectDir !== null && dir !== isolatedProjectDir) throw new JoploError('USAGE', 'This board serves one project. Run joplo dev in the other project to start its own service');
+      isolatedProjectDir = dir;
+    }
     const id = projectIdOf(dir);
     const prev = registry.list().find((r) => r.dir === dir);
     registry.touch(dir, prev?.name);
@@ -805,7 +818,7 @@ export async function createHub(opts: HubOptions = {}): Promise<Hub> {
           if (url.pathname === '/__open-in-editor') return (req as { __joploOpen?: boolean }).__joploOpen ? next() : deny(res, 403, 'Use Open in editor in the board');
           if (!url.pathname.startsWith('/__joplo/')) return next();
           const method = req.method ?? 'GET';
-          if (url.pathname === '/__joplo/ping' && method === 'GET') return sendJson(res, 200, { joplo: true, pid: process.pid, version: serverVersion(), boardBuild, wsToken: srv.config.webSocketToken });
+          if (url.pathname === '/__joplo/ping' && method === 'GET') return sendJson(res, 200, { joplo: true, pid: process.pid, version: effectiveVersion, boardBuild, wsToken: srv.config.webSocketToken });
           if (url.pathname === '/__joplo/projects' && method === 'GET') return sendJson(res, 200, { projects: summaries() });
           // 看板设置（D51）：主题选择，存于 <JOPLO_HOME>/settings.json（没有 home 时只在内存里）
           if (url.pathname === '/__joplo/settings' && method === 'GET') return sendJson(res, 200, { settings: opts.home ? readSettings(opts.home) : memSettings });
@@ -965,7 +978,7 @@ export async function createHub(opts: HubOptions = {}): Promise<Hub> {
   }
   const addr = server.httpServer?.address();
   actualPort = typeof addr === 'object' && addr ? addr.port : port;
-  if (opts.home) writeServerInfo(opts.home, { port: actualPort, pid: process.pid, token, version: serverVersion(), dir: opts.startedIn ?? process.cwd() });
+  if (serverInfoDir) writeServerInfo(serverInfoDir, { port: actualPort, pid: process.pid, token, version: effectiveVersion, dir: opts.startedIn ?? process.cwd() });
 
   if (watch) {
     server.watcher.on('all', (_ev, file) => {
@@ -995,7 +1008,7 @@ export async function createHub(opts: HubOptions = {}): Promise<Hub> {
       await exportsHub.close();
       for (const s of [...slots.values()]) await deactivate(s);
       await server.close();
-      if (opts.home) clearServerInfo(opts.home, process.pid);
+      if (serverInfoDir && readServerInfo(serverInfoDir)?.token === token) clearServerInfo(serverInfoDir, process.pid);
     },
   };
 }
@@ -1076,37 +1089,39 @@ function openBrowser(url: string, log: (s: string) => void) {
 }
 
 /**
- * CLI 的 `joplo dev`：同一个 JOPLO_HOME 下只运行一个看板进程。
- * 已有存活的看板 → 注册项目、（--open 时）打开浏览器，返回 attached；否则启动新的看板并登记项目。
+ * Every CLI invocation owns an independent, single-project service and project-local discovery.
+ * User-level home remains available for settings, credentials and voice profiles only.
  */
 export async function startDev(opts: DevOptions & { home?: string; exportDeps?: Partial<ExportDeps>; /** 测试注入：当前项目的 Joplo 版本。 */ version?: string }): Promise<DevHandle> {
   const log = opts.log ?? ((m: string) => process.stderr.write(m + '\n'));
   const home = opts.home ?? joploHome();
   const projectDir = realProjectDir(opts.projectDir);
   if (!fs.existsSync(projectDir)) throw new JoploError('NOT_FOUND', `Project directory does not exist: ${projectDir}`);
-  const attach = async () => {
-    const a = await attachToRunning(home, projectDir, log, opts.version);
-    if (!a) return null;
-    if (opts.open) openBrowser(a.url, log);
-    return { url: a.url, attached: true, close: async () => undefined } satisfies DevHandle;
-  };
-  const existing = await attach();
-  if (existing) return existing;
+  const previous = readProjectServerInfo(projectDir);
+  if (previous && !pidAlive(previous.pid)) clearProjectServerInfo(projectDir, previous.pid);
   let hub: Hub;
-  try {
-    hub = await createHub({ port: opts.port, log, home, exportDeps: opts.exportDeps, startedIn: projectDir, cloud: opts.cloud });
-  } catch (e) {
-    // 另一个 joplo dev 恰好同时启动：端口被它占了，改为加入它
-    if (e instanceof JoploError && (e.details as { code?: string } | undefined)?.code === 'EADDRINUSE') {
-      await new Promise((r) => setTimeout(r, 300));
-      const again = await attach();
-      if (again) return again;
+  for (let port = opts.port ?? 4790; ; port = port < 4820 ? port + 1 : 0) {
+    try {
+      hub = await createHub({ port, log, home, isolateProjects: true, serverInfoDir: path.join(projectDir, '.joplo'), version: opts.version, exportDeps: opts.exportDeps, startedIn: projectDir, cloud: opts.cloud });
+      break;
+    } catch (e) {
+      const occupied = e instanceof JoploError && (e.details as { code?: string } | undefined)?.code === 'EADDRINUSE';
+      if (!occupied || opts.port !== undefined || port === 0) throw e;
     }
+  }
+  let url: string;
+  try {
+    const project = hub.addProject(projectDir);
+    await project.slot?.ready;
+    url = project.url;
+  } catch (e) {
+    await hub.close();
     throw e;
   }
-  const { url, slot } = hub.addProject(projectDir);
-  await slot?.ready;
-  const cleanup = () => clearServerInfo(home, process.pid);
+  log(`[joplo] Project board listening at ${hub.url}`);
+  const cleanup = () => {
+    if (readProjectServerInfo(projectDir)?.token === hub.token) clearProjectServerInfo(projectDir, process.pid);
+  };
   process.once('exit', cleanup);
   if (opts.open) openBrowser(url, log);
   return {

@@ -1,7 +1,13 @@
 import { Canvas } from '@joplo-app/plugin-content';
-import { $, and, eq, neq, oneOf, patch } from '@joplo-app/kit';
+import { $, eq, neq, oneOf, patch } from '@joplo-app/kit';
 import { Button } from '@joplo-app/plugin-ui';
 import {
+  GATE_FULL,
+  GATE_QUARTER,
+  GATE_START,
+  GATE_TICKS,
+  gatePct,
+  gateSpanPct,
   isCoreLayer,
   LAYER_INDICES,
   LOOP_SPECS,
@@ -20,15 +26,60 @@ const at = (x: number, y: number, w?: number, h?: number) => ({
   ...(h !== undefined ? { height: h } : {}),
 });
 
+/** 数轴上的守恒动点（同一 motion="gate_dot" 在 -2 → -6 → -2 → -3 之间真实滑行）。 */
+function ScalarDot({ value, tone }: { value: number; tone: 'sky' | 'coral' | 'emerald' }) {
+  const color = tone === 'coral' ? P.coral : tone === 'emerald' ? P.emerald : P.sky;
+  return (
+    <div
+      motion="gate_dot"
+      style={{
+        position: 'absolute',
+        left: gatePct(value),
+        top: '50%',
+        transform: 'translate(-50%, -50%)',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: 6,
+        zIndex: 4,
+      }}
+    >
+      <span
+        style={{
+          padding: '3px 10px',
+          borderRadius: 999,
+          background: color,
+          color: P.void,
+          fontWeight: 900,
+          fontSize: 18,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {value}
+      </span>
+      <span
+        style={{
+          width: 20,
+          height: 20,
+          borderRadius: '50%',
+          background: color,
+          border: `3px solid ${P.void}`,
+          boxShadow: `0 0 0 3px ${color}`,
+        }}
+      />
+    </div>
+  );
+}
+
 /**
  * 纯几何舞台（3400 × 2100，4 个相距 >420px 的独立视觉岛）：
- * - 特写时画面 75%+ 是纯净深色留白，不画任何 SaaS 外框卡片或冗余面板头；
- * - 只有层条堆栈、发光词元胶囊、SVG 回流圆弧、门控阀、按词圆点与等比参数塔。
+ * - 零卡片外框：75%+ 纯黑留白，单镜头聚焦一个几何主体；
+ * - 零点击内嵌门控数轴：就在回流弧口原地展开 -2 符号数轴，先量距零距离（数值幅度），
+ *   再静默对照全额 -4（→ -6）与采纳 ¼（→ -3），最后才贴上「Gate 门控」名字；
+ * - 事实边界诚实标注：线性等比层尺 + 断开的「未接入实测」探针口，不伪造准确率或训练崩溃红线。
  */
 export function LoopWorld() {
   const pickLoop = (k: LoopChoice) => patch($.ui, { labLoops: k });
-
-  // 18 根层条自底向上排列（idx 0 在最底 y=540，idx 17 在最顶 y=166）
   const barY = (idx: number) => 540 - idx * 22;
 
   return (
@@ -37,19 +88,20 @@ export function LoopWorld() {
       h={2100}
       view={[1600, 1000]}
       safe={[72, 48, 96, 48]}
+      drift={false}
       style={{ background: P.void, color: P.ink }}
     >
       {/* =====================================================================
-          岛 1（左上）：层条堆栈 + 回流圆弧 + 门控防爆（无外框，直接浮于黑底）
+          岛 1（左上）：层条堆栈 + 回流圆弧 + 零点击原地门控数轴（无外框，浮于黑底）
          ===================================================================== */}
-      <div id="zone_stack" style={at(140, 110, 1240, 760)}>
-        {/* 顶部模型形态极简标题（单行舒展排布，与加高后的层塔留足间距） */}
-        <div style={{ ...at(60, -36, 600), textAlign: 'center', fontSize: 26, fontWeight: 850, color: P.muted, letterSpacing: 1, whiteSpace: 'nowrap' }}>
+      <div id="zone_stack" style={at(140, 110, 1300, 760)}>
+        {/* 顶部模型形态极简标题 */}
+        <div style={{ ...at(60, -36, 620), textAlign: 'center', fontSize: 26, fontWeight: 850, color: P.muted, letterSpacing: 1, whiteSpace: 'nowrap' }}>
           {ui.stackTitle}
         </div>
 
-        {/* 左侧极简段落标注（仅在进入 loop 模式后悄然浮现，直贴层条，无图例框） */}
-        <div when={oneOf(ui.stackMode, ['loop1', 'loopArc', 'loop2', 'gateBad', 'gateGood'])} enter="fade">
+        {/* 左侧极简段落标注 */}
+        <div when={oneOf(ui.stackMode, ['loop1', 'loopArc', 'loop2', 'gateAnchor', 'gatePropose', 'gateFull', 'gateScale', 'gateLand', 'gateGood'])} enter="fade">
           <div style={{ ...at(0, 172, 164), textAlign: 'right', fontSize: 20, fontWeight: 750, color: P.muted, whiteSpace: 'nowrap' }}>
             后段输出层
           </div>
@@ -70,7 +122,6 @@ export function LoopWorld() {
           const y = barY(idx);
           return (
             <div key={idx}>
-              {/* 普通 / 巨无霸模式：全部石板灰 */}
               <div
                 when={oneOf(ui.stackMode, ['normalStart', 'normalTop', 'bigger'])}
                 style={{
@@ -79,22 +130,20 @@ export function LoopWorld() {
                   background: P.slateBright,
                 }}
               />
-              {/* 循环模式：中段 10 根点亮珊瑚红，前段与后段保持冷静石板灰 */}
               <div
-                when={oneOf(ui.stackMode, ['loop1', 'loopArc', 'loop2', 'gateBad', 'gateGood'])}
-                className={core ? 'lt-live-bar' : undefined}
+                when={oneOf(ui.stackMode, ['loop1', 'loopArc', 'loop2', 'gateAnchor', 'gatePropose', 'gateFull', 'gateScale', 'gateLand', 'gateGood'])}
                 style={{
                   ...at(180, y, 360, 13),
                   borderRadius: 6,
                   background: core ? P.coral : P.slate,
-                  boxShadow: core ? '0 0 18px rgba(232,106,74,0.28)' : 'none',
+                  boxShadow: core ? '0 0 18px rgba(232,106,74,0.22)' : 'none',
                 }}
               />
             </div>
           );
         })}
 
-        {/* 巨无霸堆层模式（bigger）：往上额外再叠 8 根灰条，直观表现“硬堆层数与参数” */}
+        {/* 巨无霸堆层模式（bigger）：往上额外再叠 8 根独立灰条 */}
         <div when={eq(ui.stackMode, 'bigger')} enter="rise" enterStagger={35}>
           {Array.from({ length: 8 }, (_, k) => (
             <div
@@ -109,7 +158,7 @@ export function LoopWorld() {
           ))}
         </div>
 
-        {/* 守恒运动胶囊（motion="probe"）：同一实体从底穿到顶、绕回流弧、再二进宫出顶！ */}
+        {/* 守恒运动胶囊（motion="probe"）：底 → 误判顶 → 中段 → 回流弧 → 修正顶 → 停驻弧口展开数轴 */}
         <div
           when={eq(ui.probePos, 'bottom')}
           motion="probe"
@@ -178,7 +227,7 @@ export function LoopWorld() {
             boxShadow: '0 0 30px rgba(232,106,74,0.55)',
           }}
         >
-          ↻ 回流重想
+          ↻ 回流重算
         </div>
         <div
           when={eq(ui.probePos, 'topRight')}
@@ -198,12 +247,30 @@ export function LoopWorld() {
         >
           12 件 ✓
         </div>
-
-        {/* 右侧半圆弧回流轨道（纯 div 圆角右半环，连接第 13 层输出端 y=254 回到第 4 层输入端 y=458） */}
+        {/* 展开标量数轴时，胶囊留在回流口作为空间锚点，不断裂上下文 */}
         <div
-          when={oneOf(ui.stackMode, ['loop1', 'loopArc', 'loop2', 'gateBad', 'gateGood'])}
+          when={eq(ui.probePos, 'arcAnchor')}
+          motion="probe"
+          style={{
+            ...at(626, 336, 98, 44),
+            borderRadius: 22,
+            background: P.skySoft,
+            border: `2.5px solid ${P.sky}`,
+            color: P.sky,
+            fontSize: 20,
+            fontWeight: 900,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          h 回流口
+        </div>
+
+        {/* 右侧半圆弧回流轨道 */}
+        <div
+          when={oneOf(ui.stackMode, ['loop1', 'loopArc', 'loop2', 'gateAnchor', 'gatePropose', 'gateFull', 'gateScale', 'gateLand', 'gateGood'])}
           enter="fade"
-          className="lt-live-bar"
           style={{
             ...at(546, 254, 134, 208),
             borderTop: `4px dashed ${P.coral}`,
@@ -214,33 +281,23 @@ export function LoopWorld() {
             pointerEvents: 'none',
           }}
         >
-          <span
-            style={{
-              position: 'absolute',
-              left: -6,
-              bottom: -16,
-              fontSize: 24,
-              fontWeight: 900,
-              color: P.coral,
-              lineHeight: 1,
-            }}
-          >
+          <span style={{ position: 'absolute', left: -6, bottom: -16, fontSize: 24, fontWeight: 900, color: P.coral, lineHeight: 1 }}>
             ◀
           </span>
         </div>
 
-        {/* 回流弧上的 Gate 门控阀门（gateGood 时点亮翡翠绿） */}
+        {/* 回流弧上的 Gate 门控阀门（只在操作看懂之后，最后一拍点亮命名！） */}
         <div
           when={eq(ui.stackMode, 'gateGood')}
           enter="zoom"
           enterEase="spring"
           style={{
-            ...at(618, 334, 118, 48),
+            ...at(614, 334, 128, 48),
             borderRadius: 24,
             background: P.void,
             border: `3px solid ${P.emerald}`,
             color: P.emerald,
-            fontSize: 22,
+            fontSize: 21,
             fontWeight: 900,
             display: 'flex',
             alignItems: 'center',
@@ -248,10 +305,10 @@ export function LoopWorld() {
             boxShadow: '0 0 24px rgba(52,211,153,0.35)',
           }}
         >
-          Gate 门控
+          Gate · ¼
         </div>
 
-        {/* 底部具体推理题横条（简洁单行，不套大面板） */}
+        {/* 底部具体推理题横条 */}
         <div
           style={{
             ...at(90, 646, 540, 56),
@@ -269,7 +326,7 @@ export function LoopWorld() {
           {RIDDLE}
         </div>
 
-        {/* 右侧情境区 A：bigger 模式的显存爆表极简三横条（Bart 同款） */}
+        {/* 右侧情境区 A：bigger 模式的显存爆表极简双横条 */}
         <div
           when={eq(ui.stackMode, 'bigger')}
           enter="rise"
@@ -277,8 +334,8 @@ export function LoopWorld() {
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 23, fontWeight: 850 }}>
-              <span style={{ color: P.muted }}>权重显存（VRAM）</span>
-              <span style={{ color: P.danger }}>✕ 暴涨 3 倍</span>
+              <span style={{ color: P.muted }}>模型权重体积</span>
+              <span style={{ color: P.danger }}>✕ 随独立层数倍增</span>
             </div>
             <div style={{ height: 18, borderRadius: 9, background: P.slate, overflow: 'hidden' }}>
               <div enter="grow" enterMs={700} style={{ width: '96%', height: '100%', background: P.danger }} />
@@ -286,8 +343,8 @@ export function LoopWorld() {
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 23, fontWeight: 850 }}>
-              <span style={{ color: P.muted }}>硬件部署门槛</span>
-              <span style={{ color: P.danger }}>多机集群才装得下</span>
+              <span style={{ color: P.muted }}>部署显存门槛</span>
+              <span style={{ color: P.danger }}>单卡装不下</span>
             </div>
             <div style={{ height: 18, borderRadius: 9, background: P.slate, overflow: 'hidden' }}>
               <div enter="grow" enterMs={700} style={{ width: '88%', height: '100%', background: P.amber }} />
@@ -295,16 +352,15 @@ export function LoopWorld() {
           </div>
         </div>
 
-        {/* 右侧情境区 B：Logit Lens 潜状态实时候选概率翻转（Pass 1 误判 6 → Pass 2 修正 12） */}
+        {/* 右侧情境区 B：教学输出倾向对照（标明教学路径，非真实模型单题实跑） */}
         <div
           when={oneOf(ui.stackMode, ['normalTop', 'loop1', 'loopArc', 'loop2'])}
           enter="fade"
-          style={{ ...at(780, 228, 430, 240), display: 'flex', flexDirection: 'column', gap: 26 }}
+          style={{ ...at(780, 224, 440, 260), display: 'flex', flexDirection: 'column', gap: 24 }}
         >
-          <div style={{ fontSize: 21, fontWeight: 800, color: P.muted }}>
-            潜状态解码倾向（示意）
+          <div style={{ fontSize: 20, fontWeight: 800, color: P.muted }}>
+            输出读出倾向（教学示意 · 非实跑日志）
           </div>
-          {/* 候选 1：「6 件」（直觉陷阱） */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
             <span style={{ width: 76, fontSize: 26, fontWeight: 900, color: P.muted }}>6 件</span>
             <div style={{ flex: 1, height: 22, borderRadius: 11, background: P.slate, overflow: 'hidden' }}>
@@ -319,7 +375,6 @@ export function LoopWorld() {
             </div>
             <span style={{ width: 64, fontSize: 22, fontWeight: 850, color: P.muted, textAlign: 'right' }}>{ui.p6Text}</span>
           </div>
-          {/* 候选 2：「12 件」（正确推理） */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
             <span style={{ width: 76, fontSize: 26, fontWeight: 900, color: P.emerald }}>12 件</span>
             <div style={{ flex: 1, height: 22, borderRadius: 11, background: P.slate, overflow: 'hidden' }}>
@@ -334,71 +389,225 @@ export function LoopWorld() {
             </div>
             <span style={{ width: 64, fontSize: 22, fontWeight: 850, color: P.emerald, textAlign: 'right' }}>{ui.p12Text}</span>
           </div>
-          <div when={oneOf(ui.stackMode, ['loop1', 'loopArc', 'loop2'])} style={{ fontSize: 21, fontWeight: 800, color: P.coral }}>
-            权重显存：始终 1.0× 不变
+          <div when={oneOf(ui.stackMode, ['loop1', 'loopArc', 'loop2'])} style={{ fontSize: 20, fontWeight: 800, color: P.coral }}>
+            共享中段权重：始终 1.0× 不增
           </div>
         </div>
 
-        {/* 右侧情境区 C：数值幅度立柱（解释为什么必须加 Per-Token Gate） */}
+        {/* 右侧情境区 C（零点击原地展开）：−2 符号数轴把「数值幅度」和「Gate（门控）」演透！ */}
         <div
-          when={oneOf(ui.stackMode, ['gateBad', 'gateGood'])}
+          id="gate_lens"
+          when={oneOf(ui.stackMode, ['gateAnchor', 'gatePropose', 'gateFull', 'gateScale', 'gateLand', 'gateGood'])}
           enter="fade"
-          style={{ ...at(780, 148, 470, 430), display: 'flex', alignItems: 'flex-end', gap: 32 }}
+          style={{ ...at(758, 128, 530, 470), display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
         >
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
-            <span style={{ fontSize: 20, fontWeight: 800, color: P.muted }}>隐状态数值幅度</span>
-            <div
-              style={{
-                width: 68,
-                height: 320,
-                borderRadius: 12,
-                background: '#161b26',
-                border: `2px solid ${P.slate}`,
-                position: 'relative',
-                display: 'flex',
-                alignItems: 'flex-end',
-                overflow: 'hidden',
-              }}
-            >
-              {/* 安全上限虚线 */}
-              <div style={{ position: 'absolute', left: 0, right: 0, top: 82, borderTop: `2px dashed ${P.danger}` }} />
-              <div
-                style={{
-                  width: '100%',
-                  height: ui.normHeight,
-                  background: ui.normColor,
-                  transition: 'height 650ms cubic-bezier(.22,1,.36,1), background-color 400ms ease',
-                }}
-              />
+          {/* 顶部读数：明确标量示意，直接报出当前距零距离（数值幅度） */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: 16, fontWeight: 800, color: P.muted, letterSpacing: 0.6 }}>
+              回流口展开 1 个示意数值（1 维标量教学示意）
+            </div>
+            <div style={{ fontSize: 26, fontWeight: 900, color: P.ink, lineHeight: 1.35 }}>
+              {ui.gateHeading}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginTop: 4 }}>
+              <span style={{ fontSize: 20, fontWeight: 850, color: ui.gateMagTone }}>{ui.gateMagLabel}</span>
+              <span when={neq(ui.gateDeltaLabel, '')} style={{ fontSize: 19, fontWeight: 800, color: P.coral }}>
+                {ui.gateDeltaLabel}
+              </span>
             </div>
           </div>
-          <div style={{ flex: 1, paddingBottom: 36, display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div when={eq(ui.stackMode, 'gateBad')} style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 25, fontWeight: 900, color: P.danger, lineHeight: 1.4 }}>
-              <span>无门控硬叠加：</span>
-              <span>两轮数值冲破上限，训练直接崩溃</span>
+
+          {/* 纯几何符号数轴（-7 .. +2）：无外框，直接浮于黑底 */}
+          <div style={{ position: 'relative', height: 170, width: '100%' }}>
+            {/* 主横轴 */}
+            <div style={{ position: 'absolute', left: 0, right: 0, top: '50%', height: 3, background: P.slateBright, borderRadius: 2 }} />
+            {/* 零点锚线（止于横轴，绝不压住下方 0 字） */}
+            <div style={{ position: 'absolute', left: gatePct(0), top: '20%', bottom: '44%', width: 2.5, background: P.ink, opacity: 0.7 }} />
+
+            {/* 距零距离括尺（数值幅度 = 离 0 有几格） */}
+            <div
+              when={oneOf(ui.stackMode, ['gateAnchor', 'gatePropose', 'gateScale'])}
+              style={{
+                position: 'absolute',
+                left: gatePct(GATE_START),
+                width: gateSpanPct(GATE_START, 0),
+                top: '18%',
+                height: 16,
+                borderTop: `2.5px solid ${P.sky}`,
+                borderLeft: `2.5px solid ${P.sky}`,
+                borderRight: `2.5px solid ${P.sky}`,
+                display: 'flex',
+                justifyContent: 'center',
+              }}
+            >
+              <span style={{ fontSize: 15, fontWeight: 850, color: P.sky, marginTop: -24, whiteSpace: 'nowrap' }}>
+                距零 2 格
+              </span>
             </div>
-            <div when={eq(ui.stackMode, 'gateGood')} style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 25, fontWeight: 900, color: P.emerald, lineHeight: 1.4 }}>
-              <span>加上逐词 Gate 阀门：</span>
-              <span>第 1 遍打底稿，第 2 遍按需小步精修</span>
+            <div
+              when={eq(ui.stackMode, 'gateFull')}
+              style={{
+                position: 'absolute',
+                left: gatePct(GATE_FULL.next),
+                width: gateSpanPct(GATE_FULL.next, 0),
+                top: '18%',
+                height: 16,
+                borderTop: `2.5px solid ${P.coral}`,
+                borderLeft: `2.5px solid ${P.coral}`,
+                borderRight: `2.5px solid ${P.coral}`,
+                display: 'flex',
+                justifyContent: 'center',
+              }}
+            >
+              <span style={{ fontSize: 15, fontWeight: 850, color: P.coral, marginTop: -24, whiteSpace: 'nowrap' }}>
+                距零 6 格（3 倍！）
+              </span>
+            </div>
+            <div
+              when={oneOf(ui.stackMode, ['gateLand', 'gateGood'])}
+              style={{
+                position: 'absolute',
+                left: gatePct(GATE_QUARTER.next),
+                width: gateSpanPct(GATE_QUARTER.next, 0),
+                top: '18%',
+                height: 16,
+                borderTop: `2.5px solid ${P.emerald}`,
+                borderLeft: `2.5px solid ${P.emerald}`,
+                borderRight: `2.5px solid ${P.emerald}`,
+                display: 'flex',
+                justifyContent: 'center',
+              }}
+            >
+              <span style={{ fontSize: 15, fontWeight: 850, color: P.emerald, marginTop: -24, whiteSpace: 'nowrap' }}>
+                距零 3 格（幅度 3）
+              </span>
+            </div>
+
+            {/* 建议变化虚线：从 -2 向左伸出 4 格到 -6 */}
+            <div
+              when={oneOf(ui.stackMode, ['gatePropose', 'gateFull', 'gateScale', 'gateLand', 'gateGood'])}
+              enter="wipe"
+              style={{
+                position: 'absolute',
+                left: gatePct(GATE_FULL.next),
+                width: gateSpanPct(GATE_FULL.next, GATE_START),
+                top: 'calc(50% - 2px)',
+                height: 0,
+                borderTop: `4px dashed ${P.coral}`,
+                zIndex: 2,
+              }}
+            />
+
+            {/* 实际采纳实线段：只取 -4 的 1/4（-2 → -3，长度 1 格），贴上 Gate 标签 */}
+            <div
+              when={oneOf(ui.stackMode, ['gateScale', 'gateLand', 'gateGood'])}
+              enter="grow"
+              style={{
+                position: 'absolute',
+                left: gatePct(GATE_QUARTER.next),
+                width: gateSpanPct(GATE_QUARTER.next, GATE_START),
+                top: 'calc(50% - 3px)',
+                height: 6,
+                borderRadius: 3,
+                background: P.emerald,
+                zIndex: 3,
+              }}
+            >
+              <span
+                when={eq(ui.stackMode, 'gateGood')}
+                enter="fade"
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  top: 56,
+                  transform: 'translateX(-50%)',
+                  fontSize: 15,
+                  fontWeight: 900,
+                  color: P.emerald,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                ▲ Gate = ¼
+              </span>
+            </div>
+
+            {/* 全额落点 -6 虚线轮廓（保留参照） */}
+            <div
+              when={oneOf(ui.stackMode, ['gateScale', 'gateLand', 'gateGood'])}
+              style={{
+                position: 'absolute',
+                left: gatePct(GATE_FULL.next),
+                top: '50%',
+                transform: 'translate(-50%, -50%)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 6,
+                zIndex: 2,
+              }}
+            >
+              <span style={{ fontSize: 13, fontWeight: 750, color: P.muted, whiteSpace: 'nowrap' }}>全额 −6</span>
+              <span style={{ width: 20, height: 20, borderRadius: '50%', border: `2.5px dashed ${P.coral}`, background: 'rgba(232,106,74,0.12)' }} />
+            </div>
+
+            {/* 刻度与数字 */}
+            {GATE_TICKS.map((n) => (
+              <div
+                key={n}
+                style={{
+                  position: 'absolute',
+                  left: gatePct(n),
+                  top: '50%',
+                  transform: 'translateX(-50%)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                }}
+              >
+                <div style={{ width: 2, height: n === 0 ? 18 : 10, background: n === 0 ? P.ink : P.muted, marginTop: n === 0 ? -9 : -5 }} />
+                <span style={{ marginTop: 18, fontSize: 15, fontWeight: n === 0 ? 850 : 600, color: n === 0 ? P.ink : P.muted }}>
+                  {n > 0 ? `+${n}` : String(n)}
+                </span>
+              </div>
+            ))}
+
+            {/* 同一动点在 -2 / -6 / -3 之间滑行 */}
+            <div when={oneOf(ui.stackMode, ['gateAnchor', 'gatePropose', 'gateScale'])}>
+              <ScalarDot value={GATE_START} tone="sky" />
+            </div>
+            <div when={eq(ui.stackMode, 'gateFull')}>
+              <ScalarDot value={GATE_FULL.next} tone="coral" />
+            </div>
+            <div when={oneOf(ui.stackMode, ['gateLand', 'gateGood'])}>
+              <ScalarDot value={GATE_QUARTER.next} tone="emerald" />
+            </div>
+          </div>
+
+          {/* 底部极简纯排版收束（无卡片边框，无 Alert 外壳） */}
+          <div style={{ minHeight: 74, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div when={eq(ui.stackMode, 'gateGood')} enter="fade" style={{ fontSize: 20, fontWeight: 900, color: P.emerald, lineHeight: 1.45 }}>
+              Gate 只缩放「新建议变化 −4」，不去砍旧值 −2
+            </div>
+            <div when={eq(ui.stackMode, 'gateGood')} enter="fade" style={{ fontSize: 16, fontWeight: 700, color: P.muted, lineHeight: 1.45 }}>
+              注：连门控后幅度也从 2 升到 3；标量步幅变小 ≠ 单独证明真实训练必稳
             </div>
           </div>
         </div>
       </div>
 
       {/* =====================================================================
-          岛 2（右上）：消融位置剪影 + 显式长思维链 vs 潜空间循环（Caleb 同款）
+          岛 2（右上）：消融位置剪影 + 显式长思维链 vs 潜空间循环
          ===================================================================== */}
       <div id="zone_latent" style={at(1940, 110, 1300, 760)}>
-        {/* 上半：3 座极简层剪影对比“到底循环哪一段最好？” */}
         <div style={{ ...at(0, 10, 1280, 320), display: 'flex', flexDirection: 'column', gap: 28 }}>
           <div style={{ fontSize: 26, fontWeight: 850, color: P.muted }}>
-            消融实验：循环放在哪一段效果最好？
+            消融结构：把循环放在哪一段？
           </div>
           <div style={{ display: 'flex', gap: 56, alignItems: 'flex-end' }}>
             {[
               { label: '循环前段', sub: '特征尚未成型', bands: [true, false, false], win: false },
               { label: '循环中段（主流采用）', sub: '前编码 → 中循环 → 后解码', bands: [false, true, false], win: true },
-              { label: '全网从头循环', sub: '首尾耦合，训练易崩', bands: [true, true, true], win: false },
+              { label: '全网从头循环', sub: '首尾耦合更难调稳', bands: [true, true, true], win: false },
             ].map((item, k) => (
               <div
                 key={k}
@@ -439,16 +648,14 @@ export function LoopWorld() {
           </div>
         </div>
 
-        {/* 下半：显式 CoT 狂吐草稿词 vs Loop 潜空间静默循环 */}
         <div when={ui.showLatentCompare} enter="rise" style={{ ...at(0, 390, 1280, 340), display: 'flex', gap: 72 }}>
-          {/* 左：显式思维链 */}
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-              <span style={{ fontSize: 25, fontWeight: 900, color: P.muted }}>传统显式思维链（吐字打草稿）</span>
-              <span style={{ fontSize: 20, fontWeight: 800, color: P.danger }}>占上下文 · 逐词解码慢</span>
+              <span style={{ fontSize: 25, fontWeight: 900, color: P.muted }}>显式思维链（吐字打草稿）</span>
+              <span style={{ fontSize: 20, fontWeight: 800, color: P.danger }}>拉长输出序列</span>
             </div>
             <div enterStagger={110} style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-              {['先算单人速率…', '3÷3=1件…', '再算1小时…', '6人×6小时…', '核对单位…', '所以是 12'].map((t, i) => (
+              {['step 1…', '3÷3=1…', '再算 1h…', '6×6…', '核对…', '→ 12'].map((t, i) => (
                 <span
                   key={i}
                   enter="rise"
@@ -468,15 +675,13 @@ export function LoopWorld() {
             </div>
           </div>
 
-          {/* 右：Loop 潜空间推理 */}
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-              <span style={{ fontSize: 25, fontWeight: 900, color: P.coral }}>Loop 潜空间推理（脑内打草稿）</span>
-              <span style={{ fontSize: 20, fontWeight: 800, color: P.emerald }}>不吐废话词 · 思维链缩短</span>
+              <span style={{ fontSize: 25, fontWeight: 900, color: P.coral }}>潜空间循环（单步多轮）</span>
+              <span style={{ fontSize: 20, fontWeight: 800, color: P.emerald }}>连续向量更新 · 不额外吐草稿词</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 22, paddingTop: 12 }}>
               <div
-                className="lt-live-bar"
                 style={{
                   padding: '18px 26px',
                   borderRadius: 14,
@@ -503,7 +708,7 @@ export function LoopWorld() {
                   whiteSpace: 'nowrap',
                 }}
               >
-                直出「12」
+                经输出层解码
               </div>
             </div>
           </div>
@@ -515,11 +720,10 @@ export function LoopWorld() {
          ===================================================================== */}
       <div id="zone_adaptive" style={at(140, 1220, 1240, 720)}>
         <div style={{ ...at(0, 20, 1200), textAlign: 'center', fontSize: 28, fontWeight: 900, color: P.ink }}>
-          <span when={eq(ui.dotMode, 'fixed')}>当前工业方案：每个词固定跑 2 遍（整齐并行）</span>
-          <span when={eq(ui.dotMode, 'adaptive')}>未来演进方向：简单词跑 1 遍，难词多跑几遍（自适应计算）</span>
+          <span when={eq(ui.dotMode, 'fixed')}>固定循环方案：每个词统一跑 2 遍（整齐并行）</span>
+          <span when={eq(ui.dotMode, 'adaptive')}>自适应方向：简单词跑 1 遍，难词多跑几遍</span>
         </div>
 
-        {/* 6 个数学词元横排 + 下方圆点（Bart 同款极简点阵！） */}
         <div style={{ ...at(40, 150, 1140, 280), display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           {MATH_WORDS.map((w, idx) => (
             <div key={idx} style={{ width: 164, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 22 }}>
@@ -541,14 +745,12 @@ export function LoopWorld() {
                 {w.text}
               </div>
 
-              {/* 固定模式：每个词整齐 2 个珊瑚圆点 */}
               <div when={eq(ui.dotMode, 'fixed')} style={{ display: 'flex', gap: 12, height: 32, alignItems: 'center' }}>
                 {[0, 1].map((d) => (
                   <span key={d} style={{ width: 20, height: 20, borderRadius: '50%', background: P.coral }} />
                 ))}
               </div>
 
-              {/* 自适应模式：简单词 1 点（灰绿），难词 4 点（亮珊瑚） */}
               <div when={eq(ui.dotMode, 'adaptive')} enterStagger={60} style={{ display: 'flex', gap: 10, height: 32, alignItems: 'center' }}>
                 {Array.from({ length: w.adaptive }, (_, d) => (
                   <span
@@ -573,55 +775,51 @@ export function LoopWorld() {
           ))}
         </div>
 
-        {/* 底部一句点破工程取舍（无边框纯排版） */}
         <div style={{ ...at(10, 490, 1220), textAlign: 'center', fontSize: 23, fontWeight: 800 }}>
           <span when={eq(ui.dotMode, 'fixed')} style={{ color: P.muted }}>
-            代价：连「=」这种简单符号也陪跑两遍，但整批词步调一致，GPU 利用率拉满
+            代价：连「=」也陪跑两遍，但整批词步调一致，更容易吃满 GPU 并行
           </span>
           <span when={eq(ui.dotMode, 'adaptive')} style={{ color: P.amber }}>
-            难点：不同词停机时间不一，快词要等慢词（批处理空泡）——这是下一代自适应循环正在攻克的关卡
+            难点：不同词停机时间不一，快词要等慢词（批处理空泡），工程调度更复杂
           </span>
         </div>
       </div>
 
       {/* =====================================================================
-          岛 4（右下）：等效参数塔 + 暂停可试实验台（权重显存静止 vs 深度增长）
+          岛 4（右下）：严格线性同尺结构对比 + 断开的实测探针口
          ===================================================================== */}
       <div id="zone_lab" style={at(1940, 1220, 1300, 720)}>
-        {/* 左半：三座等基线层塔（750B Loop ×2 对标 2T–3T 传统堆层） */}
+        {/* 左半：结构层高对照（同一套权重循环 vs 独立堆高） */}
         <div style={{ ...at(0, 60, 520, 560), display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around' }}>
-          {/* 塔 1：Loop 模型 */}
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
-            <span style={{ fontSize: 21, fontWeight: 900, color: P.coral }}>推理能力相当 ──▶</span>
+            <span style={{ fontSize: 19, fontWeight: 850, color: P.coral }}>共用 1 套中段权重</span>
             <div style={{ width: 128, display: 'flex', flexDirection: 'column', gap: 5 }}>
               <div style={{ height: 34, borderRadius: 6, background: P.slateBright }} />
-              <div className="lt-live-bar" style={{ height: 76, borderRadius: 6, background: P.coral }} />
+              <div style={{ height: 76, borderRadius: 6, background: P.coral }} />
               <div style={{ height: 34, borderRadius: 6, background: P.slateBright }} />
             </div>
-            <span style={{ fontSize: 24, fontWeight: 900, color: P.coral }}>750B · Loop ×2</span>
-            <span style={{ fontSize: 19, color: P.emerald, fontWeight: 800 }}>省显存体积</span>
+            <span style={{ fontSize: 23, fontWeight: 900, color: P.coral }}>共享循环块</span>
+            <span style={{ fontSize: 18, color: P.emerald, fontWeight: 800 }}>权重 1×</span>
           </div>
 
-          {/* 塔 2：2T 传统堆层 */}
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, opacity: 0.65 }}>
-            <div style={{ width: 128, height: 280, borderRadius: 8, background: P.slate, border: `2px solid ${P.slateBright}` }} />
-            <span style={{ fontSize: 23, fontWeight: 850, color: P.muted }}>~2T 传统模型</span>
-            <span style={{ fontSize: 19, color: P.muted }}>纯靠堆参数</span>
+            <div style={{ width: 128, height: 240, borderRadius: 8, background: P.slate, border: `2px solid ${P.slateBright}` }} />
+            <span style={{ fontSize: 22, fontWeight: 850, color: P.muted }}>独立堆层 2×</span>
+            <span style={{ fontSize: 18, color: P.muted }}>多存一套权重</span>
           </div>
 
-          {/* 塔 3：3T 传统堆层 */}
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, opacity: 0.5 }}>
-            <div style={{ width: 128, height: 390, borderRadius: 8, background: P.slate, border: `2px solid ${P.slateBright}` }} />
-            <span style={{ fontSize: 23, fontWeight: 850, color: P.muted }}>~3T 传统模型</span>
-            <span style={{ fontSize: 19, color: P.danger }}>显存开销巨大</span>
+            <div style={{ width: 128, height: 360, borderRadius: 8, background: P.slate, border: `2px solid ${P.slateBright}` }} />
+            <span style={{ fontSize: 22, fontWeight: 850, color: P.muted }}>独立堆层 3×</span>
+            <span style={{ fontSize: 18, color: P.danger }}>权重同步膨胀</span>
           </div>
         </div>
 
-        {/* 右半：可交互循环次数切换（权重显存条纹丝不动 = 权重共享不变量！） */}
-        <div style={{ ...at(580, 70, 700, 550), display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+        {/* 右半：同一 48 层满格尺下的动静对比（绿色权重条纹丝不动 + 断开的硬件实测口） */}
+        <div style={{ ...at(580, 60, 700, 570), display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <span style={{ fontSize: 28, fontWeight: 900, color: P.ink }}>亲手调循环圈数：谁变、谁不变？（示意）</span>
-            <span style={{ fontSize: 20, color: P.muted }}>暂停播放也可点击下方档位，观察权重显存与推理深度的动静分离</span>
+            <span style={{ fontSize: 28, fontWeight: 900, color: P.ink }}>切换循环圈数：谁变、谁不变？（同一 48 层尺）</span>
+            <span style={{ fontSize: 19, color: P.muted }}>暂停也可点选下方档位，核对结构不变量与未测边界</span>
           </div>
 
           <div style={{ display: 'flex', gap: 16 }}>
@@ -640,22 +838,22 @@ export function LoopWorld() {
           {(['1', '2', '4'] as const).map((k) => {
             const spec = LOOP_SPECS[k];
             return (
-              <div key={k} when={eq(ui.labLoops, k)} style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
-                {/* 不变量：模型权重显存条始终锁死在 38% 纹丝不动！ */}
+              <div key={k} when={eq(ui.labLoops, k)} style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+                {/* 不变量：始终占 37.5%（18/48）纹丝不动 */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 22, fontWeight: 850 }}>
-                    <span style={{ color: P.muted }}>模型权重显存（共享同一套参数）</span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 21, fontWeight: 850 }}>
+                    <span style={{ color: P.muted }}>模型基础权重（共享中段）</span>
                     <span style={{ color: P.emerald }}>{spec.weightsLabel}</span>
                   </div>
                   <div style={{ height: 24, borderRadius: 12, background: P.slate, overflow: 'hidden' }}>
-                    <div motion="const_vram_bar" style={{ width: `${spec.weightsVramPct}%`, height: '100%', borderRadius: 12, background: P.emerald }} />
+                    <div motion="const_vram_bar" style={{ width: `${spec.weightsPct}%`, height: '100%', borderRadius: 12, background: P.emerald }} />
                   </div>
                 </div>
 
-                {/* 变量 1：等效计算深度随循环次数伸长 */}
+                {/* 变量：严格按 (4 + r×10 + 4) / 48 线性伸长 */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 22, fontWeight: 850 }}>
-                    <span style={{ color: P.muted }}>单字等效计算深度</span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 21, fontWeight: 850 }}>
+                    <span style={{ color: P.muted }}>单步前向等效深度（{spec.callsLabel}）</span>
                     <span style={{ color: P.coral }}>{spec.depthLabel}</span>
                   </div>
                   <div style={{ height: 24, borderRadius: 12, background: P.slate, overflow: 'hidden' }}>
@@ -663,25 +861,37 @@ export function LoopWorld() {
                   </div>
                 </div>
 
-                {/* 变量 2：多步推理表现 */}
+                {/* 诚实边界：断开的实测探针口（绝不伪造准确率或延迟数字） */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 22, fontWeight: 850 }}>
-                    <span style={{ color: P.muted }}>多步逻辑准确率（示意）</span>
-                    <span style={{ color: P.amber }}>{spec.accLabel}</span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 20, fontWeight: 850 }}>
+                    <span style={{ color: P.muted }}>真实耗时与任务准确率</span>
+                    <span style={{ color: P.amber }}>✕ 未接入实测（不保证单调上升）</span>
                   </div>
-                  <div style={{ height: 24, borderRadius: 12, background: P.slate, overflow: 'hidden' }}>
-                    <div enter="grow" enterMs={650} style={{ width: `${spec.accPct}%`, height: '100%', borderRadius: 12, background: P.amber }} />
+                  <div
+                    style={{
+                      height: 24,
+                      borderRadius: 12,
+                      border: `2px dashed ${P.faint}`,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 13,
+                      fontWeight: 750,
+                      color: P.muted,
+                    }}
+                  >
+                    — 硬件耗时 / KV 显存 / 基准得分取决于具体实现与实测 —
                   </div>
                 </div>
 
-                <div style={{ fontSize: 21, fontWeight: 800, color: P.ink }}>{spec.note}</div>
+                <div style={{ fontSize: 19, fontWeight: 750, color: P.ink, lineHeight: 1.45 }}>{spec.note}</div>
               </div>
             );
           })}
         </div>
       </div>
 
-      {/* 极简右上角来源脚标（screen 固定层，无背景框干扰） */}
+      {/* 极简右上角来源脚标 */}
       <div
         screen
         when={neq(ui.hudSource, '')}

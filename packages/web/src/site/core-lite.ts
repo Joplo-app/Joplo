@@ -27,3 +27,4 @@ export * from '../../../core/src/themes.ts';
 export * from "../../../core/src/playground.ts";
 
 export * from "../../../core/src/media.ts";
+export { contextFor, type ResolvedContextEvidence, type ResolvedContextSource, type ViewerContextSnapshot } from "../../../core/src/context-view.ts";

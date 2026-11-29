@@ -1,4 +1,5 @@
 import { entriesOf, entryOf, rolesOf } from './entries.ts';
+import { pruneWorkContext } from './context.ts';
 import { assertExportableEntry, localOnlyWorks, localOnlyElementIds } from './publication.ts';
 import { pruneMediaAssets } from './media.ts';
 import { scopePluginData } from './plugin-data.ts';
@@ -232,7 +233,9 @@ export function scopeProject(project: Project, scenarioIds: readonly string[], m
       const a = reaction.action;
       return 'target' in a && retained.has(a.target) && (!('to' in a) || typeof a.to !== 'string' || retained.has(a.to));
     })) : undefined;
-    works[id] = { ...o, ...(free ? { free } : {}) };
+    const prunedContext = pruneWorkContext(o, S, scenarios);
+    const { context: _oldCtx, ...workRest } = o;
+    works[id] = { ...workRest, ...(free ? { free } : {}), ...(prunedContext ? { context: prunedContext } : {}) };
   }
   const features: Project['features'] = {};
   for (const f of featuresOf(project)) {

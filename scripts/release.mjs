@@ -608,8 +608,10 @@ async function smoke() {
       assert(listed.length === 1 && listed[0].dir === fs.realpathSync(project), `首页项目列表：${JSON.stringify(listed)}`);
       const pid = listed[0].id;
       assert(devOut.includes(`#/${pid}`), 'joplo dev 应输出项目的看板链接');
-      const info = JSON.parse(fs.readFileSync(path.join(joploHome, 'server.json'), 'utf8'));
-      assert(info.port === port && (fs.statSync(path.join(joploHome, 'server.json')).mode & 0o777) === 0o600, 'server.json 应记录端口且权限为 0600');
+      const serverJson = path.join(project, '.joplo', 'server.json');
+      const info = JSON.parse(fs.readFileSync(serverJson, 'utf8'));
+      assert(info.port === port && (fs.statSync(serverJson).mode & 0o777) === 0o600, '项目 .joplo/server.json 应记录端口且权限为 0600');
+      assert(!fs.existsSync(path.join(joploHome, 'server.json')), '不再在全局 JOPLO_HOME 写入共享 server.json');
       const irRes = await request(port, { path: `/__joplo/p/${pid}/ir` });
       served.push(irRes.text);
       const ir = JSON.parse(irRes.text);
@@ -679,7 +681,7 @@ async function smoke() {
       assert(/letter-spacing:\s*0?\.211em(?:[;}])/.test(hotCss.text), '热更新后 project.css 应包含新的 className');
       log(`  ✓ 热更新：IR 重新编译，新 className 已编译（${Date.now() - tHot} ms）`);
 
-      // 一个进程、多个项目（D39）：在另一个目录再运行 joplo dev → 注册到已运行的看板并退出（不启动第二个进程）
+      // 每项目独立服务：在另一个目录再运行 joplo dev → 各自启动独立看板，不加入也不阻塞第一个项目
       const second = path.join(base, 'second');
       sh(joplo, ['init', 'second', '--template', path.join(REPO,'scripts/fixtures/smoke/feature')], base);
       const secondPkg=readJson(path.join(second,'package.json'));
@@ -687,13 +689,31 @@ async function smoke() {
       fs.writeFileSync(path.join(second,'package.json'),JSON.stringify(secondPkg,null,2));
       sh(npm,['install',...npmFlags],second);
       const t2 = Date.now();
-      const again = sh(joplo, ['dev', '--port', String(await freePort())], second, { env: { JOPLO_HOME: joploHome }, timeout: 30000 });
-      assert(again.stdout.includes(`http://127.0.0.1:${port}/#/`), `第二次 joplo dev 应输出已运行看板的链接：${again.out}`);
-      assert(again.out.includes('Joined the running board'), `第二次 joplo dev 应说明已加入：${again.out}`);
-      assert(again.out.includes(`Joplo ${v}, started in ${fs.realpathSync(project)}`) && !again.out.includes('[joplo] !'), `加入时应写出看板的版本与启动目录、版本一致时不警告：${again.out}`);
-      const both = JSON.parse((await request(port, { path: '/__joplo/projects' })).text).projects.map((p) => p.dir).sort();
-      assert(both.length === 2 && both.includes(fs.realpathSync(second)), `首页应有两个项目：${JSON.stringify(both)}`);
-      log(`  ✓ 再次 joplo dev：加入同一个看板（端口 ${port}）后退出，首页有 2 个项目（${Date.now() - t2} ms）`);
+      const port2 = await freePort();
+      const dev2 = spawn(joplo, ['dev', '--port', String(port2)], { cwd: second, env: cleanEnv({ JOPLO_HOME: joploHome }), stdio: ['ignore', 'pipe', 'pipe'] });
+      let dev2Out = '';
+      dev2.stdout.on('data', (c) => (dev2Out += c));
+      dev2.stderr.on('data', (c) => (dev2Out += c));
+      const exited2 = new Promise((res) => dev2.on('exit', res));
+      try {
+        while (!dev2Out.includes(`http://127.0.0.1:${port2}/`)) {
+          if (dev2.exitCode !== null || Date.now() - t2 > 60000) die(`第二个项目 joplo dev 没有独立启动：\n${dev2Out}`);
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        assert(!dev2Out.includes('Joined the running board'), `第二个项目应独立启动，不应加入第一个看板：${dev2Out}`);
+        const serverJson2 = path.join(second, '.joplo', 'server.json');
+        const info2 = JSON.parse(fs.readFileSync(serverJson2, 'utf8'));
+        assert(info2.port === port2 && (fs.statSync(serverJson2).mode & 0o777) === 0o600, '第二个项目的 .joplo/server.json 应记录独立端口且权限为 0600');
+        const firstProjects = JSON.parse((await request(port, { path: '/__joplo/projects' })).text).projects.map((p) => p.dir);
+        const secondProjects = JSON.parse((await request(port2, { path: '/__joplo/projects' })).text).projects.map((p) => p.dir);
+        assert(firstProjects.length === 1 && firstProjects[0] === fs.realpathSync(project), `第一个看板应只包含第一个项目：${JSON.stringify(firstProjects)}`);
+        assert(secondProjects.length === 1 && secondProjects[0] === fs.realpathSync(second), `第二个看板应只包含第二个项目：${JSON.stringify(secondProjects)}`);
+        log(`  ✓ 第二个项目 joplo dev：独立启动在端口 ${port2}，与端口 ${port} 互不干扰（${Date.now() - t2} ms）`);
+      } finally {
+        dev2.kill('SIGTERM');
+        await Promise.race([exited2, new Promise((r) => setTimeout(r, 5000))]);
+        if (dev2.exitCode === null) dev2.kill('SIGKILL');
+      }
     } finally {
       dev.kill('SIGTERM');
       await Promise.race([exited, new Promise((r) => setTimeout(r, 5000))]);

@@ -19,7 +19,7 @@ export const COMPONENT_DOCS: Record<VizComponentName, string> = {
   DeltaBar:
     'items: [{ id?, label, sub?, baseline?, value, deltaLabel?, note?, color?, lowerIsBetter? }], variant="ghost"|"paired", domain?, unit?="%", lowerIsBetter?, ticks?, title?, subtitle?. Before-vs-after metric comparison with ghost baseline outline, curtain-uncover retract animation, and direct delta pills. Supports pinBaseline() and focusDatum().',
   BarChart:
-    'data: [{ id?, [dataKey], [series], locked?, lockedLabel?, deltaBadge?, note?, color? }], dataKey, series: [{ name, label?, color? }], orientation="vertical"|"horizontal", layout="grouped"|"stacked", scale="linear"|"log", unit?, referenceLine?, directLabels?=true, withLegend?, h?. Zero-stretch labels and invariant lock pins.',
+    'data: [{ id?, [dataKey], [series], locked?, lockedLabel?, deltaBadge?, note?, color? }], dataKey, series: [{ name, label?, color? }], orientation="vertical"|"horizontal", layout="grouped"|"stacked", scale="linear"|"log", domain?=[min, max], unit?, referenceLine?, directLabels?=true, withLegend?, h?. Zero-stretch labels, fixed-domain scaling, and invariant lock pins.',
   RatioBar:
     'total, left, optional right or segments: [{ id?, label?, value, color? }], threshold?, labels?, remainderLabel?, thresholdLabel?, colors?, unit?, height?, showDenominator?=false. Part-of-a-whole ratio and threshold bar; clean single-value formatting by default.',
   LineChart:

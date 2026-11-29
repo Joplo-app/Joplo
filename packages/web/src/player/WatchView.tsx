@@ -68,6 +68,8 @@ type Props = {
   author?: ReactNode;
   voice?: ReactNode;
   flash?: ReactNode | null;
+  overlay?: ReactNode;
+  immersiveActions?: ReactNode;
 };
 
 const HIDE_MS = 3000;
@@ -160,6 +162,8 @@ export function WatchView(p: Props) {
         onExit={exit}
         finished={finished}
         onRestart={p.onRestart} author={p.author}
+        overlay={p.overlay}
+        immersiveActions={p.immersiveActions}
       />
     );
 
@@ -175,6 +179,7 @@ export function WatchView(p: Props) {
         {finished ? <Finished onRestart={p.onRestart} author={p.author} /> : null}
         <UpNextCard ctl={ctl} snap={snap} variant="center" />
       </div>
+      {p.overlay}
       <p className="min-h-[52px] shrink-0 px-4 pt-3 text-[15px] font-semibold leading-[1.45]" data-testid="watch-caption" aria-live="polite">
         {caption}
       </p>
@@ -300,6 +305,8 @@ function Immersive(p: {
   finished: boolean;
   author?: ReactNode;
   onRestart: () => void;
+  overlay?: ReactNode;
+  immersiveActions?: ReactNode;
 }) {
   const { t: i18n } = useI18n();
   useBlackPage(true);
@@ -322,12 +329,13 @@ function Immersive(p: {
       >
         {p.canExit ? <button type="button" aria-label={i18n.player.watchExitLandscape} onClick={p.onExit} className="jb-focus inline-flex size-9 items-center justify-center rounded-full active:bg-white/20" data-testid="watch-exit"><X className="size-5" /></button> : null}
         <div className="min-w-0 flex-1 truncate text-[13px] font-semibold">{p.title} <span className="font-normal text-white/70">{p.chapter}</span></div>
-        <div className="[&_button]:text-white">{p.voice}</div>
+        <div className="flex items-center gap-1 [&_button]:text-white">{p.immersiveActions}{p.voice}</div>
       </header>
       <div className="relative flex min-h-0 flex-1 flex-col" style={p.rotated ? undefined : SAFE_X}>
         {p.stage}
         {p.finished ? <Finished onRestart={p.onRestart} author={p.author} dark /> : null}
         <UpNextCard ctl={p.ctl} snap={p.snap} variant="center" />
+        {p.overlay}
       </div>
       {/* D88: playback controls are siblings of Stage; no transparent swipe layer steals prototype gestures. */}
       <div

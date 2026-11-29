@@ -1,0 +1,11 @@
+{
+  "name": "joplo-example-outbox-code-review",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@joplo-app/kit": "workspace:*",
+    "@joplo-app/plugin-ui": "workspace:*",
+    "@joplo-app/plugin-code": "workspace:*",
+    "@joplo-app/plugin-diagram": "workspace:*"
+  }
+}

@@ -113,3 +113,16 @@ test('diff covers identity compatibility, conservative matching, isolated public
   const body = skillTopic('diff');
   for (const term of ['joplo-step-keys', 'uncertain', 'prepare', 'JOPLO_API_KEY', 'PR_STALE_GENERATION', 'Markdown/JSON', 'ALL preceding state']) expect(body).toContain(term);
 });
+
+test('narrative compiler, epistemic fidelity, code-review grammar and P0 gates are documented across engine skills', () => {
+  const story = skillTopic('story');
+  for (const term of ['Medium intake check', 'Claim ledger', 'source_fact', 'observed_execution', 'illustrative_model', 'Information-loss ledger', 'Cache consistency', 'Delete-premise test', 'Cognitive-to-storyboard compilation', 'Diagnostic few-shot', 'makeGateWork', 'System / code change review', 'not_run', 'P0 release hard gates', 'P1 review rubric', 'Human review checklist', 'narrative-plan.yaml']) {
+    expect(story, term).toContain(term);
+  }
+  expect(skillTopic('focus')).toContain('Never rely on color alone as a semantic channel');
+  expect(skillTopic('focus')).toContain('Minimal context first');
+  expect(skillTopic('check')).toContain('P0 epistemic-fidelity gates');
+  const joploSkill = skillMarkdown(agentSkills()[0]!);
+  expect(joploSkill).toContain('North star:');
+  expect(joploSkill).toContain('claim ledger');
+});

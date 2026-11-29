@@ -224,6 +224,9 @@ From check:
 - INVALID_IMAGE_FIT: <Image fit> accepts cover, contain or fill.
 
 From check:
+- UI_DATA_MISSING / UI_DATA_SHAPE (warning): <DataTable> expects records={...} (not rows) plus columns; <Table> expects data={{ head, body }} (not data={{ rows }} or top-level rows) or Table.Thead/Table.Tbody children; <DataCard> expects value={...} as a record object or state binding (not rows/data/items). Legitimate empty arrays ([]), fetching={true}, and state bindings pass without warnings.
+
+From check:
 An element that looks usable (Button, TextInput, Select, NavLink, a, …; see components) has an id but no step in any scenario of this option. Viewers will try it; decide what happens:
 
 Common pitfall: Only catalog components and the listed HTML tags exist; <br/> is UNKNOWN_COMPONENT, so write 'Line 1\\nLine 2' inside <Text>

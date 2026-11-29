@@ -12,6 +12,8 @@ Reviews happen in the Joplo board: the reviewer clicks through the demo, writes 
 - Share review uses the owner's login or an API key with feedback:read. Keep the local/Cloud source explicit.
 
 ## Local review: one follower for the whole project
+- Start npx joplo dev <dir> for this project: every invocation owns its service, independently of other projects and older versions. It tries ports 4790 through 4820, then a system-assigned port; explicit --port never changes silently. Discovery is <projectDir>/.joplo/server.json (0600). Keep its own dev terminal running. User-level ~/.joplo/ (or JOPLO_HOME) retains login, appearance and voice configuration; worktrees need no separate JOPLO_HOME.
+- Pass the same project directory to local feedback writes, board controls and voice selection (omitting it means the current directory). CLI controls prefer project discovery and use a legacy global board only when that file is absent; stale project discovery must be fixed by restarting dev in that project.
 Required: after every round of development, start this follower before you give the user the board URL, and do not end your response without it running (use --once if you must end it). Never hand off with only a link.
 ```sh
 npx joplo dev ./demo                                      # prints the board URL and the command below
@@ -67,4 +69,4 @@ npx joplo feedback watch --share <share-id> --work <feature.option> --interval 1
 - AUTH_REQUIRED / AUTH_EXPIRED (exit 3): tell the user how to run npx joplo login; do not log in/out or switch accounts without their instruction. Permission, quota, and missing-share errors are not approvals.
 - If a command is unavailable, check the project's installed Joplo version and its skill output. Do not silently switch to another instance or use another project's credentials.
 - .joplo runtime state stays local, and local feedback is never uploaded just because a Share exists. Details: npx joplo skill review; source write-back and publishing: npx joplo skill publish.
-<!-- joplo-skill 0.9.0 sha256:17c4a021014fa47912026dd9ffe295faca4d638599bfe4081b2a13c8eaa54756 -->
+<!-- joplo-skill 0.9.0 sha256:d79684b7fe630b92fdf09423657096e1858788b298974ffd0d40543a9efe054a -->

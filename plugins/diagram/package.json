@@ -14,6 +14,7 @@
     "./schema": "./src/schema.ts",
     "./catalog": "./src/catalog.ts",
     "./guide": "./src/guide.ts",
+    "./routing": "./src/board/edge-routing.ts",
     "./package.json": "./package.json"
   },
   "dependencies": {
@@ -77,6 +78,10 @@
       "./guide": {
         "types": "./dist/guide.d.ts",
         "default": "./dist/guide.js"
+      },
+      "./routing": {
+        "types": "./dist/board/edge-routing.d.ts",
+        "default": "./dist/board/edge-routing.js"
       },
       "./package.json": "./package.json"
     }

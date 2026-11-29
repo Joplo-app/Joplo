@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ComponentCtx } from '@joplo-app/kit/plugin';
 import { useEngineFrame, useRoot } from '@joplo-app/kit/renderer';
 import { RoughPath, useStroke } from '@joplo-app/kit/renderer-internal';
@@ -20,10 +20,8 @@ import {
 import { BBadge, BDot, BHeader, BKbd, Glyph, SLAB_STYLE, SURFACE_STYLE, type GlyphName } from './ui.tsx';
 import { resolveTechIcon } from './icons.tsx';
 import {
-  polylineLength,
   routeBoardEdges,
-  samplePolyline,
-  sampleQuad,
+  sampleArcTable,
   type BoardNode,
   type EdgeSpec,
   type Rect,
@@ -344,9 +342,9 @@ export function ClusterBox({ ctx }: { ctx: ComponentCtx }) {
 
   return (
     <div {...root} data-bd-root="" data-bd-cluster="">
-      <div data-bd-cluster-header="" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 700, color: col }}>
-          {Mark ? <Mark size={16} /> : <Glyph name="cloud" size={15} />}
+      <div data-bd-cluster-header="" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 700, color: col, minWidth: 0 }}>
+          <span style={{ display: 'inline-flex', flexShrink: 0 }}>{Mark ? <Mark size={16} /> : <Glyph name="cloud" size={15} />}</span>
           <span>{label}</span>
         </span>
         {badge ? <BBadge tone={tone} size="xs">{badge}</BBadge> : null}
@@ -358,37 +356,77 @@ export function ClusterBox({ ctx }: { ctx: ComponentCtx }) {
   );
 }
 
-/* ---- DOM-Anchored FlowEdge Vector Connector (Board-Wide Programmatic Router + Rough.js + EngineClock pulse) ---- */
-function relativeRect(el: HTMLElement, ancestor: HTMLElement): Rect | null {
-  let x = 0;
-  let y = 0;
-  let cur: HTMLElement | null = el;
-  while (cur && cur !== ancestor) {
-    x += cur.offsetLeft;
-    y += cur.offsetTop;
-    cur = cur.offsetParent as HTMLElement | null;
-  }
-  if (cur === ancestor) return { x, y, w: el.offsetWidth, h: el.offsetHeight };
-  // Fallback when offsetParent chain skips host (e.g. non-positioned wrapper)
-  const hr = ancestor.getBoundingClientRect();
+/* ---- DOM-Anchored FlowEdge Vector Connector (Board-Wide Programmatic Router + Manual Override + Rough.js + Arc-Length Pulse) ---- */
+function rectInSvgCoords(el: Element, svg: SVGSVGElement, host: HTMLElement): Rect | null {
   const er = el.getBoundingClientRect();
-  const scale = hr.width / (ancestor.offsetWidth || 1);
-  if (scale <= 0) return null;
+  if (er.width <= 0 || er.height <= 0) return null;
+  const ctm = typeof svg.getScreenCTM === 'function' ? svg.getScreenCTM() : null;
+  if (ctm) {
+    try {
+      const inv = ctm.inverse();
+      const mapPt = (x: number, y: number) => ({
+        x: inv.a * x + inv.c * y + inv.e,
+        y: inv.b * x + inv.d * y + inv.f,
+      });
+      const p1 = mapPt(er.left, er.top);
+      const p2 = mapPt(er.right, er.top);
+      const p3 = mapPt(er.right, er.bottom);
+      const p4 = mapPt(er.left, er.bottom);
+      const minX = Math.min(p1.x, p2.x, p3.x, p4.x);
+      const maxX = Math.max(p1.x, p2.x, p3.x, p4.x);
+      const minY = Math.min(p1.y, p2.y, p3.y, p4.y);
+      const maxY = Math.max(p1.y, p2.y, p3.y, p4.y);
+      if (Number.isFinite(minX) && Number.isFinite(minY) && maxX > minX && maxY > minY) {
+        return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+      }
+    } catch {
+      // Singular matrix — fall through to independent-axis ratio fallback
+    }
+  }
+  const hr = svg.getBoundingClientRect();
+  const baseW = svg.clientWidth || host.clientWidth || host.offsetWidth || hr.width;
+  const baseH = svg.clientHeight || host.clientHeight || host.offsetHeight || hr.height;
+  const sx = baseW > 0 ? hr.width / baseW : 1;
+  const sy = baseH > 0 ? hr.height / baseH : 1;
+  if (sx <= 0 || sy <= 0) return null;
   return {
-    x: (er.left - hr.left) / scale,
-    y: (er.top - hr.top) / scale,
-    w: er.width / scale,
-    h: er.height / scale,
+    x: (er.left - hr.left) / sx,
+    y: (er.top - hr.top) / sy,
+    w: er.width / sx,
+    h: er.height / sy,
   };
 }
 
+function parseJsonAttr(raw: string | undefined): unknown {
+  if (!raw) return undefined;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
 const VALID_ROUTES = new Set<RouteKind>(['curve', 'straight', 'elbow', 'ortho', 'arc', 'auto']);
-const boardRouteCache = new WeakMap<HTMLElement, { sig: string; routes: Map<string, RoutedEdge> }>();
+
+type BoardHub = {
+  subscribers: Set<(routes: Map<string, RoutedEdge>) => void>;
+  sig: string;
+  routes: Map<string, RoutedEdge>;
+  ro: ResizeObserver;
+  mo: MutationObserver;
+  observed: Set<Element>;
+  scheduled: boolean;
+  disposed: boolean;
+};
+
+const boardHubs = new WeakMap<HTMLElement, BoardHub>();
 
 function solveBoardEdges(host: HTMLElement): Map<string, RoutedEdge> {
   const edgeEls = [...host.querySelectorAll<SVGSVGElement>('svg[data-fe-edge]')].filter(
     (el) => el.parentElement === host,
   );
+  if (edgeEls.length === 0) return new Map();
+  const refSvg = edgeEls[0]!;
   const specs: EdgeSpec[] = [];
   const referencedIds = new Set<string>();
   for (const el of edgeEls) {
@@ -403,19 +441,34 @@ function solveBoardEdges(host: HTMLElement): Map<string, RoutedEdge> {
     const bendStr = el.dataset.feBend;
     const bend = bendStr !== undefined && bendStr !== '' && Number.isFinite(Number(bendStr)) ? Number(bendStr) : undefined;
     const label = el.dataset.feLabel ?? '';
-    specs.push({ id, from, to, route, fromSide, toSide, bend, label });
+    const waypoints = parseJsonAttr(el.dataset.feWaypoints) as readonly unknown[] | undefined;
+    const fromOffset = parseJsonAttr(el.dataset.feFromOffset);
+    const toOffset = parseJsonAttr(el.dataset.feToOffset);
+    const labelOffset = parseJsonAttr(el.dataset.feLabelOffset);
+    specs.push({ id, from, to, route, fromSide, toSide, bend, bendMode: 'px', label, waypoints, fromOffset, toOffset, labelOffset });
     referencedIds.add(from);
     referencedIds.add(to);
   }
   if (specs.length === 0) return new Map();
 
-  // Collect node boxes: all referenced endpoints + all visual node slabs/shapes inside host
+  const endpointEls = new Set<HTMLElement>();
+  for (const id of referencedIds) {
+    const el = host.querySelector<HTMLElement>(`[data-jid="${CSS.escape(id)}"]`);
+    if (el) endpointEls.add(el);
+  }
+  const enclosesEndpoint = (candidate: Element): boolean => {
+    for (const ep of endpointEls) {
+      if (ep !== candidate && candidate.contains(ep)) return true;
+    }
+    return false;
+  };
+
   const nodes: BoardNode[] = [];
-  const seenNodeEl = new Set<HTMLElement>();
+  const seenNodeEl = new Set<Element>();
   const seenNodeId = new Set<string>();
   const addNode = (id: string, el: HTMLElement) => {
     if (seenNodeEl.has(el) || seenNodeId.has(id)) return;
-    const rect = relativeRect(el, host);
+    const rect = rectInSvgCoords(el, refSvg, host);
     if (!rect || rect.w <= 0 || rect.h <= 0) return;
     seenNodeEl.add(el);
     seenNodeId.add(id);
@@ -428,39 +481,140 @@ function solveBoardEdges(host: HTMLElement): Map<string, RoutedEdge> {
     if (el) addNode(id, el);
   }
   let anonIdx = 0;
-  for (const el of host.querySelectorAll<HTMLElement>('[data-bd-slab], [data-bd-node]')) {
-    if (seenNodeEl.has(el)) continue;
+  for (const el of host.querySelectorAll<HTMLElement>('[data-bd-slab], [data-bd-node], [data-ai-slab]')) {
+    if (seenNodeEl.has(el) || enclosesEndpoint(el)) continue;
     const id = el.getAttribute('data-jid') ?? `__obs_${anonIdx++}`;
     addNode(id, el);
   }
 
-  // Collect ClusterBox headers/badges (strong avoid), cluster perimeters (mild crossing penalty), and whiteboard Callouts
   const softObstacles: SoftObstacle[] = [];
   for (const hdr of host.querySelectorAll<HTMLElement>('[data-bd-cluster-header]')) {
-    const rect = relativeRect(hdr, host);
+    const rect = rectInSvgCoords(hdr, refSvg, host);
     if (rect && rect.w > 0 && rect.h > 0) softObstacles.push({ rect, kind: 'header' });
   }
   for (const cl of host.querySelectorAll<HTMLElement>('[data-bd-cluster]')) {
-    const rect = relativeRect(cl, host);
+    const rect = rectInSvgCoords(cl, refSvg, host);
     if (rect && rect.w > 0 && rect.h > 0) softObstacles.push({ rect, kind: 'border' });
   }
   for (const co of host.querySelectorAll<HTMLElement>('[data-bd-callout]')) {
-    const rect = relativeRect(co, host);
+    const rect = rectInSvgCoords(co, refSvg, host);
     if (rect && rect.w > 0 && rect.h > 0) softObstacles.push({ rect, kind: 'callout' });
   }
+  const boardRect = rectInSvgCoords(host, refSvg, host) ?? { x: 0, y: 0, w: host.clientWidth || 1, h: host.clientHeight || 1 };
+  if (typeof document !== 'undefined') {
+    for (const focusEl of document.querySelectorAll<HTMLElement>('[data-joverlay="focus"]')) {
+      const rect = rectInSvgCoords(focusEl, refSvg, host);
+      if (
+        rect &&
+        rect.w > 0 &&
+        rect.h > 0 &&
+        rect.x < boardRect.x + boardRect.w &&
+        rect.x + rect.w > boardRect.x &&
+        rect.y < boardRect.y + boardRect.h &&
+        rect.y + rect.h > boardRect.y
+      ) {
+        softObstacles.push({ rect, kind: 'focus' });
+      }
+    }
+  }
 
+  const hub = boardHubs.get(host);
   const sig = JSON.stringify([
-    nodes.map((n) => [n.id, Math.round(n.rect.x), Math.round(n.rect.y), Math.round(n.rect.w), Math.round(n.rect.h), n.shape]),
-    softObstacles.map((o) => [o.kind, Math.round(o.rect.x), Math.round(o.rect.y), Math.round(o.rect.w), Math.round(o.rect.h)]),
-    specs.map((s) => [s.id, s.from, s.to, s.route, s.fromSide, s.toSide, s.bend ?? null, s.label]),
+    Math.round(boardRect.w * 2),
+    Math.round(boardRect.h * 2),
+    nodes.map((n) => [n.id, Math.round(n.rect.x * 2), Math.round(n.rect.y * 2), Math.round(n.rect.w * 2), Math.round(n.rect.h * 2), n.shape]),
+    softObstacles.map((o) => [o.kind, Math.round(o.rect.x * 2), Math.round(o.rect.y * 2), Math.round(o.rect.w * 2), Math.round(o.rect.h * 2)]),
+    specs.map((s) => [s.id, s.from, s.to, s.route, s.fromSide, s.toSide, s.bend ?? null, s.label, s.waypoints ?? null, s.fromOffset ?? null, s.toOffset ?? null, s.labelOffset ?? null]),
   ]);
 
-  const cached = boardRouteCache.get(host);
-  if (cached && cached.sig === sig) return cached.routes;
-
-  const routes = routeBoardEdges({ nodes, edges: specs, softObstacles });
-  boardRouteCache.set(host, { sig, routes });
+  if (hub && hub.sig === sig) return hub.routes;
+  const routes = routeBoardEdges({ nodes, edges: specs, softObstacles, boardSize: { w: boardRect.w, h: boardRect.h } });
+  if (hub) {
+    hub.sig = sig;
+    hub.routes = routes;
+  }
   return routes;
+}
+
+function syncHubObservers(host: HTMLElement, hub: BoardHub): void {
+  const targets = new Set<Element>([host]);
+  for (const el of host.querySelectorAll('[data-jid], [data-bd-slab], [data-bd-node], [data-bd-cluster-header], [data-bd-callout]')) {
+    targets.add(el);
+  }
+  for (const el of hub.observed) {
+    if (!targets.has(el)) {
+      hub.ro.unobserve(el);
+      hub.observed.delete(el);
+    }
+  }
+  for (const el of targets) {
+    if (!hub.observed.has(el)) {
+      hub.ro.observe(el);
+      hub.observed.add(el);
+    }
+  }
+}
+
+function flushBoardHub(host: HTMLElement, hub: BoardHub): void {
+  if (hub.disposed) return;
+  hub.scheduled = false;
+  syncHubObservers(host, hub);
+  const routes = solveBoardEdges(host);
+  for (const fn of hub.subscribers) fn(routes);
+}
+
+function scheduleBoardHub(host: HTMLElement, hub: BoardHub): void {
+  if (hub.disposed || hub.scheduled) return;
+  hub.scheduled = true;
+  queueMicrotask(() => flushBoardHub(host, hub));
+}
+
+function subscribeBoardHub(host: HTMLElement, onRoutes: (routes: Map<string, RoutedEdge>) => void): () => void {
+  let hub = boardHubs.get(host);
+  if (!hub) {
+    const newHub: BoardHub = {
+      subscribers: new Set(),
+      sig: '',
+      routes: new Map(),
+      observed: new Set(),
+      scheduled: false,
+      disposed: false,
+      ro: new ResizeObserver(() => scheduleBoardHub(host, newHub)),
+      mo: new MutationObserver(() => scheduleBoardHub(host, newHub)),
+    };
+    newHub.mo.observe(host, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: [
+        'style', 'class', 'data-jid', 'data-fe-from', 'data-fe-to', 'data-fe-route',
+        'data-fe-from-side', 'data-fe-to-side', 'data-fe-bend', 'data-fe-label',
+        'data-fe-waypoints', 'data-fe-from-offset', 'data-fe-to-offset', 'data-fe-label-offset',
+      ],
+    });
+    void document.fonts?.ready?.then(() => scheduleBoardHub(host, newHub));
+    boardHubs.set(host, newHub);
+    hub = newHub;
+  }
+  hub.subscribers.add(onRoutes);
+  flushBoardHub(host, hub);
+  return () => {
+    const cur = boardHubs.get(host);
+    if (!cur) return;
+    cur.subscribers.delete(onRoutes);
+    if (cur.subscribers.size === 0) {
+      cur.disposed = true;
+      cur.ro.disconnect();
+      cur.mo.disconnect();
+      cur.observed.clear();
+      boardHubs.delete(host);
+    }
+  };
+}
+
+function arrowHeadTriangle(from: { x: number; y: number }, to: { x: number; y: number }, ah = 9): string {
+  const ang = Math.atan2(to.y - from.y, to.x - from.x);
+  return `M ${to.x} ${to.y} L ${to.x - ah * Math.cos(ang - 0.45)} ${to.y - ah * Math.sin(ang - 0.45)} L ${to.x - ah * Math.cos(ang + 0.45)} ${to.y - ah * Math.sin(ang + 0.45)} Z`;
 }
 
 export function FlowEdge({ ctx }: { ctx: ComponentCtx }) {
@@ -471,6 +625,10 @@ export function FlowEdge({ ctx }: { ctx: ComponentCtx }) {
   const fromSide = str(p.fromSide, 'auto') as AnchorSide;
   const toSide = str(p.toSide, 'auto') as AnchorSide;
   const explicitBend = p.bend !== undefined ? num(p.bend, 0) : undefined;
+  const waypointsJson = p.waypoints !== undefined ? JSON.stringify(p.waypoints) : '';
+  const fromOffsetJson = p.fromOffset !== undefined ? JSON.stringify(p.fromOffset) : '';
+  const toOffsetJson = p.toOffset !== undefined ? JSON.stringify(p.toOffset) : '';
+  const labelOffsetJson = p.labelOffset !== undefined ? JSON.stringify(p.labelOffset) : '';
   const state = str(p.state, 'idle');
   const dashed = bool(p.dashed, state === 'blocked' || p.protocol === 'async');
   const bidirectional = bool(p.bidirectional, false);
@@ -482,7 +640,8 @@ export function FlowEdge({ ctx }: { ctx: ComponentCtx }) {
   const label = pulse?.label ?? baseLabel;
   const live = ctx.frame.animate && !!ctx.frame.clock && (ctx.frame.clock.running || !!ctx.frame.clock.paused);
   useEngineFrame(live && !!pulse?.active);
-  const markerId = `bd-arr-${ctx.model.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const markerId = `bd-arr-${uid}`;
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [routed, setRouted] = useState<RoutedEdge | null>(null);
@@ -490,9 +649,12 @@ export function FlowEdge({ ctx }: { ctx: ComponentCtx }) {
   useLayoutEffect(() => {
     const svg = svgRef.current;
     const host = svg?.parentElement;
-    if (!host || !from || !to) return;
-    const measure = () => {
-      const next = solveBoardEdges(host).get(ctx.model.id) ?? null;
+    if (!host || !from || !to) {
+      setRouted(null);
+      return;
+    }
+    return subscribeBoardHub(host, (routes) => {
+      const next = routes.get(ctx.model.id) ?? null;
       setRouted((prev) => {
         if (!prev && !next) return prev;
         if (
@@ -502,6 +664,8 @@ export function FlowEdge({ ctx }: { ctx: ComponentCtx }) {
           prev.pillW === next.pillW &&
           prev.pillH === next.pillH &&
           prev.hasCrossing === next.hasCrossing &&
+          prev.manual === next.manual &&
+          prev.diagnostics.length === next.diagnostics.length &&
           prev.labelLines.join('\n') === next.labelLines.join('\n') &&
           Math.abs(prev.labelPos.x - next.labelPos.x) < 0.25 &&
           Math.abs(prev.labelPos.y - next.labelPos.y) < 0.25 &&
@@ -511,17 +675,8 @@ export function FlowEdge({ ctx }: { ctx: ComponentCtx }) {
         }
         return next;
       });
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(host);
-    // Also watch endpoints so height changes from wrapping subtitles immediately re-anchor edges
-    const a = host.querySelector<HTMLElement>(`[data-jid="${CSS.escape(from)}"]`);
-    const b = host.querySelector<HTMLElement>(`[data-jid="${CSS.escape(to)}"]`);
-    if (a) ro.observe(a);
-    if (b) ro.observe(b);
-    return () => ro.disconnect();
-  }, [ctx.model.id, from, to, route, fromSide, toSide, explicitBend, label, ctx.frame.position]);
+    });
+  }, [ctx.model.id, from, to, route, fromSide, toSide, explicitBend, label, waypointsJson, fromOffsetJson, toOffsetJson, labelOffsetJson, ctx.frame.position]);
 
   const stroke = pulse?.tone
     ? toneColor(pulse.tone)
@@ -536,7 +691,11 @@ export function FlowEdge({ ctx }: { ctx: ComponentCtx }) {
             : BT.faint;
 
   const isHot = state === 'active' || Boolean(pulse?.active);
-  const { from: _f, to: _t, route: _r, fromSide: _fs, toSide: _ts, bend: _bn, state: _s, dashed: _d, bidirectional: _b, label: _l, protocol: _pr, tone: _tn, ...rest } = p;
+  const {
+    from: _f, to: _t, route: _r, fromSide: _fs, toSide: _ts,
+    bend: _bn, waypoints: _wp, fromOffset: _fo, toOffset: _to, labelOffset: _lo,
+    state: _s, dashed: _d, bidirectional: _b, label: _l, protocol: _pr, tone: _tn, ...rest
+  } = p;
   const root = useRoot(ctx.model, rest, {
     style: { position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none', zIndex: isHot ? 6 : 4 },
   });
@@ -552,33 +711,32 @@ export function FlowEdge({ ctx }: { ctx: ComponentCtx }) {
     'data-fe-to-side': toSide,
     'data-fe-bend': explicitBend !== undefined ? String(explicitBend) : '',
     'data-fe-label': label,
+    ...(waypointsJson ? { 'data-fe-waypoints': waypointsJson } : {}),
+    ...(fromOffsetJson ? { 'data-fe-from-offset': fromOffsetJson } : {}),
+    ...(toOffsetJson ? { 'data-fe-to-offset': toOffsetJson } : {}),
+    ...(labelOffsetJson ? { 'data-fe-label-offset': labelOffsetJson } : {}),
+    ...(routed?.manual ? { 'data-fe-manual': 'true' } : {}),
+    ...(routed?.diagnostics.length ? { 'data-fe-diag': routed.diagnostics.map((d) => d.code).join(',') } : {}),
   };
 
   if (!routed) return <svg {...root} {...dataAttrs} ref={svgRef} />;
 
   const lapMs = pulse?.active
-    ? pulseLapDurationMs(polylineLength(routed.points), pulse.explicitDuration ? pulse.durationMs : undefined)
+    ? pulseLapDurationMs(routed.totalLength, pulse.explicitDuration ? pulse.durationMs : undefined)
     : 0;
-  const pulseT = pulse?.active
+  const pulseT = pulse?.active && routed.totalLength > 0.5
     ? live && ctx.frame.clock && lapMs > 0
       ? clamp01((ctx.frame.clock.elapsedMs % lapMs) / lapMs)
       : 0.54
     : -1;
 
-  const ptAt = (t: number): [number, number] => {
-    const pt = routed.kind === 'quad' && routed.quad ? sampleQuad(routed.quad, t) : samplePolyline(routed.points, t);
-    return [pt.x, pt.y];
-  };
-
   const tEff = pulse?.reverse ? 1 - pulseT : pulseT;
-  const [px, py] = pulseT >= 0 ? ptAt(tEff) : [0, 0];
+  const pulsePt = pulseT >= 0 ? sampleArcTable(routed.arcTable, tEff) : null;
   const { x: mx, y: my } = routed.labelPos;
   const pillW = routed.pillW;
 
-  // Hand-drawn arrowhead triangle at endpoint when rough mode is active
-  const ang = Math.atan2(routed.headTo.y - routed.headFrom.y, routed.headTo.x - routed.headFrom.x);
-  const ah = 9;
-  const headD = `M ${routed.headTo.x} ${routed.headTo.y} L ${routed.headTo.x - ah * Math.cos(ang - 0.45)} ${routed.headTo.y - ah * Math.sin(ang - 0.45)} L ${routed.headTo.x - ah * Math.cos(ang + 0.45)} ${routed.headTo.y - ah * Math.sin(ang + 0.45)} Z`;
+  const headD = arrowHeadTriangle(routed.headFrom, routed.headTo, 9);
+  const startD = bidirectional ? arrowHeadTriangle(routed.startFrom, routed.startTo, 9) : '';
 
   return (
     <svg {...root} {...dataAttrs} ref={svgRef}>
@@ -591,6 +749,9 @@ export function FlowEdge({ ctx }: { ctx: ComponentCtx }) {
         <>
           <RoughPath seedKey={`${ctx.model.id}:edge`} d={routed.d} stroke={stroke} strokeWidth={isHot ? 2.4 : 1.75} dashed={dashed} roughness={0.85} />
           <RoughPath seedKey={`${ctx.model.id}:head`} d={headD} stroke={stroke} fill={stroke} strokeWidth={1.2} roughness={0.4} />
+          {bidirectional ? (
+            <RoughPath seedKey={`${ctx.model.id}:start`} d={startD} stroke={stroke} fill={stroke} strokeWidth={1.2} roughness={0.4} />
+          ) : null}
         </>
       ) : (
         <>
@@ -618,8 +779,8 @@ export function FlowEdge({ ctx }: { ctx: ComponentCtx }) {
           />
         </>
       )}
-      {pulseT >= 0 ? (
-        <circle cx={px} cy={py} r={5.5} fill={stroke} stroke={BT.slab} strokeWidth={2} />
+      {pulsePt ? (
+        <circle cx={pulsePt.x} cy={pulsePt.y} r={5.5} fill={stroke} stroke={BT.slab} strokeWidth={2} />
       ) : null}
       {routed.labelTick ? (
         <line

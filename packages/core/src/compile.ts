@@ -1,4 +1,5 @@
 import { rolesOf, INTERNAL_BLANK_TITLE } from './entries.ts';
+import { compileWorkContext, resolveContextRefs } from './context.ts';
 import { validateWork } from './authoring-works.ts';
 import { resolveSlices } from './sequencing.ts';
 import { validActionData, pluginActionSpec } from './actions.ts';
@@ -461,7 +462,21 @@ export function compile(src: AuthoringProject, mode: CompileMode, opts: CompileO
       for (const list of Object.values(scenarioIds)) list.sort((a, b) => declared.indexOf(a) - declared.indexOf(b));
     }
 
-    // 所有场景完成后再解析分叉（允许向后声明的场景），不把创作信息参与前缀比较。
+    // 所有场景完成后再解析分叉与公开观众上下文（允许向后声明的可选支线），不把创作信息参与前缀比较。
+    const workScenarios = Object.fromEntries(Object.entries(out.scenarios).filter(([, s]) => (s as Scenario).workId === qid)) as Record<string, Scenario>;
+    const compiledContext = compileWorkContext(def.context, qid, workScenarios, err, def.source);
+    for (const [skey, fl] of Object.entries(scenarioDefs)) {
+      const sc = out.scenarios[`${qid}.${skey}`] as Scenario | undefined;
+      if (!sc) continue;
+      const scRefs = resolveContextRefs(fl.opts.context, `Scenario ${sc.id}`, compiledContext, err, fl.source);
+      if (scRefs) sc.context = scRefs;
+      fl.steps.forEach((stDef: StepDef, idx: number) => {
+        const st = sc.steps[idx];
+        if (!st || !stDef.context) return;
+        const stRefs = resolveContextRefs(stDef.context, `Step ${st.id}`, compiledContext, err, stDef.source ?? fl.source);
+        if (stRefs) st.context = stRefs;
+      });
+    }
     for (const sc of Object.values(out.scenarios) as Scenario[]) {
       if (sc.workId !== qid) continue;
       for (const st of sc.steps) for (const f of st.forks) {
@@ -551,6 +566,7 @@ export function compile(src: AuthoringProject, mode: CompileMode, opts: CompileO
       summary: def.summary,
       routes: touched,
       layers,
+      ...(compiledContext ? { context: compiledContext } : {}),
       ...(def.source ? { source: rel(def.source) } : {}),
     };
   }

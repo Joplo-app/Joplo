@@ -49,6 +49,7 @@ export function publishPayload(project: Project, home: string | null): { project
     ...(w.featureId !== undefined ? { featureId: w.featureId } : {}),
     ...(w.audience !== undefined ? { audience: w.audience } : {}),
     routes: w.routes, layers: w.layers ?? {},
+    ...(w.context ? { context: w.context } : {}),
     ...(w.sequencing ? { sequencing: w.sequencing } : {}), ...(w.free ? { free: w.free } : {}),
   }]));
   const scenarios = Object.fromEntries(

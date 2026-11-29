@@ -1,3 +1,4 @@
+import { isBind, type JChild } from '@joplo-app/kit/node';
 import { compileCompare } from './compare-options.ts';
 import { isRegionRect } from './image-geometry.ts';
 import labels from './labels.json' with { type: 'json' };
@@ -113,6 +114,68 @@ export default definePlugin({ packageName: '@joplo-app/plugin-ui',
     if (n.type === 'ui:Compare') return compileCompare(n, report);
     if (n.type === 'ui:Image.Region' && !isRegionRect(n.props.rect)) {
       report('IMAGE_REGION_RECT', '<Image.Region> rect must be [x, y, width, height] inside the original image (0..1), with positive width and height', n.source);
+    }
+    if (n.type === 'ui:DataTable') {
+      const fetching = n.props.fetching === true || isBind(n.props.fetching);
+      const rawData = n.props.records !== undefined ? n.props.records : n.props.data;
+      if (rawData === undefined && !fetching) {
+        if (n.props.rows !== undefined) {
+          report('UI_DATA_MISSING', '<DataTable> expects records={...} (not rows); passing rows silently renders an empty table', n.source, 'warning');
+        } else {
+          report('UI_DATA_MISSING', '<DataTable> is missing records={...} and will render empty unless fetching={true}', n.source, 'warning');
+        }
+      } else if (rawData !== undefined && !isBind(rawData) && !Array.isArray(rawData)) {
+        report('UI_DATA_SHAPE', '<DataTable> records must be an array (or a state binding)', n.source, 'warning');
+      }
+      if (n.props.columns === undefined) {
+        report('UI_DATA_MISSING', '<DataTable> is missing columns ([{ accessor, title }]) and will render no columns', n.source, 'warning');
+      } else if (!isBind(n.props.columns) && (!Array.isArray(n.props.columns) || n.props.columns.length === 0)) {
+        report('UI_DATA_SHAPE', '<DataTable> columns must be a non-empty array of { accessor, title } definitions', n.source, 'warning');
+      }
+      return;
+    }
+    if (n.type === 'ui:Table') {
+      const hasChildren = (children: readonly JChild[] | undefined): boolean =>
+        (children ?? []).some(c => Array.isArray(c) ? hasChildren(c) : c !== null && c !== undefined && c !== false && c !== '');
+      const raw = n.props.data;
+      if (raw !== undefined) {
+        if (!isBind(raw)) {
+          if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+            report('UI_DATA_SHAPE', '<Table> data must be { head?: string[], body: unknown[][] }', n.source, 'warning');
+          } else {
+            const d = raw as Record<string, unknown>;
+            if (d.body === undefined) {
+              if ('rows' in d) {
+                report('UI_DATA_SHAPE', '<Table data={{ rows }}> uses the wrong key; use data={{ head, body }} or Table.Thead/Table.Tbody children', n.source, 'warning');
+              } else {
+                report('UI_DATA_SHAPE', '<Table data={...}> is missing body (array of rows)', n.source, 'warning');
+              }
+            } else if (!isBind(d.body) && !Array.isArray(d.body)) {
+              report('UI_DATA_SHAPE', '<Table> data.body must be an array of rows', n.source, 'warning');
+            }
+          }
+        }
+      } else if (!hasChildren(n.children)) {
+        if (n.props.rows !== undefined || n.props.records !== undefined) {
+          report('UI_DATA_MISSING', '<Table> does not accept rows/records; pass data={{ head, body }} or Table.Thead/Table.Tbody children (or use <DataTable records={...} columns={...} />)', n.source, 'warning');
+        } else {
+          report('UI_DATA_MISSING', '<Table> has neither data={{ head, body }} nor Table.* row children and will render empty', n.source, 'warning');
+        }
+      }
+      return;
+    }
+    if (n.type === 'ui:DataCard') {
+      const val = n.props.value;
+      if (val === undefined) {
+        if (n.props.rows !== undefined || n.props.data !== undefined || n.props.items !== undefined) {
+          report('UI_DATA_MISSING', '<DataCard> expects value={...} (not rows/data/items); otherwise it renders "No data"', n.source, 'warning');
+        } else {
+          report('UI_DATA_MISSING', '<DataCard> is missing value={...} and will render "No data"', n.source, 'warning');
+        }
+      } else if (!isBind(val) && (typeof val !== 'object' || val === null || Array.isArray(val))) {
+        report('UI_DATA_SHAPE', '<DataCard> value must be a plain record object (or a state binding)', n.source, 'warning');
+      }
+      return;
     }
     if(n.type !== 'ui:Image') return;
     const {src,fit}=n.props;

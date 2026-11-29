@@ -60,7 +60,7 @@ In the flow:
 3. Add \`focusDatum('payoff', 'delta_mem')\` + \`callout('delta_mem', '内存直降八成+')\` to spotlight one metric.
 
 ## 2. Invariant-locked comparison (BarChart)
-Mark constant rows with \`locked: true\` (\`lockedLabel: 'LOCKED · 不变量'\`). When toggling a knob (like loop depth 1× → 2× → 4×), viewers immediately see which bar stays frozen while other bars grow.
+Mark constant rows with \`locked: true\` (\`lockedLabel: 'LOCKED · 不变量'\`) AND pass a shared fixed \`domain={[0, maxValue]}\` (and keep the same chart/row IDs across states). Without an explicit \`domain\`, auto-scaling shrinks an invariant bar whenever another bar grows (e.g. a constant \`1×\` bar shrinking from 100% → 50% → 33% as another bar grows 1 → 2 → 3).
 
 ## 3. Progressive trend & inflection callout (LineChart)
 Use \`revealTo('trend', '5 月')\` to hold suspense on an early plateau, then \`revealTo('trend', '9 月')\` in a silent observation step, followed by \`callout('pt_june', '6 月规则沉淀 → 断崖收敛')\` anchored directly on the point id.
