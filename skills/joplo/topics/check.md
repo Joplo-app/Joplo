@@ -142,4 +142,4 @@ When the user points to a stage element, read selection first for its exact loca
 npx joplo check verifies schema, references, deterministic replay, focus conflicts, reading/voice timing, and stage-composition heuristics. It cannot verify factual accuracy, primary source truthfulness, mock-vs-real honesty, or human comprehension — always run the P0 epistemic-fidelity gates and manual review checklist in npx joplo skill story before handing over.
 
 Related topics: authoring, plugins, selection, diff
-<!-- joplo-skill 0.9.0 sha256:c62e800e405eafe4eaa3b3d2ce36526eac7679da262508f4e8a8ecc60a504946 -->
+<!-- joplo-skill 0.10.0 sha256:c62e800e405eafe4eaa3b3d2ce36526eac7679da262508f4e8a8ecc60a504946 -->

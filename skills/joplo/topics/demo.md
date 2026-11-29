@@ -97,4 +97,4 @@ A project theme is themes/<name>.css selected by config({ theme: '<name>' }). De
 - Custom themes live in themes/<name>.css and define --jp-* tokens; do not change authored data to recolor a view. For component-specific layout, motion and visual variables, read its installed plugin skill.
 
 Related topics: authoring, plugins, focus, review, publish
-<!-- joplo-skill 0.9.0 sha256:7d8337c1809ca9c5d5b91a9acb9a5dd589639c392a378d0e6cbb76bfee3330b4 -->
+<!-- joplo-skill 0.10.0 sha256:7d8337c1809ca9c5d5b91a9acb9a5dd589639c392a378d0e6cbb76bfee3330b4 -->

@@ -1,5 +1,12 @@
 # 更新日志
 
+## 0.10.0
+
+- **破坏性变更 — 每项目独立 `joplo dev` 服务**：`joplo dev` 不再写入或加入全局 `~/.joplo/server.json` 共享看板，改为每项目独立本地服务，默认从 `4790` 起自动挑选首个空闲端口（`4790..4820`，满则回退系统分配），显式 `--port` 严格失败；发现文件写入 `<projectDir>/.joplo/server.json`（`0600` 权限），彻底解除旧版本看板对新项目的阻塞与劫持。用户级 `~/.joplo/` 仍保留账号登录、外观偏好与声音配置（PR #133）。
+- **公开来源与证据抽屉（`work.context` / `flow.context`）**：播放器底栏新增安静的「来源与证据」抽屉与 `CC` 字幕开关（含 10 语种界面词典），展示来源链接、证据类型（`source_fact` / `observed_execution` / `inference` / `proposal` / `illustrative_model` / `unknown`）、适用条件、`not_run` 测试状态与风险边界，保持舞台零打断（PR #133）。
+- **光学排版审计与叙事校验升级**：`render --audit-layout` 新增 `TEXT_OVERLAP` 与 `LINE_CROSSES_TEXT` 光学几何检测（含绘制层级、溢出裁剪、等宽空格拆分及覆盖率/截断透明上报）；新增 `narrative-plan.yaml` 硬校验与 `SCENE_TEXT_ONLY_SLIDE`、`MOTION_WITHOUT_SURFACE`、单步 `NARRATION_STATIC_BEAT` 诊断（PR #133）。
+- **插件表达力增强与技能升级**：`@joplo-app/plugin-diagram` 的 `FlowEdge` 支持完整手动布线覆盖（`waypoints` / `fromOffset` / `toOffset` / `labelOffset`）、障碍/标题/焦点避让并新增 `./routing` 子路径导出；`@joplo-app/plugin-content` 支持 `<Canvas drift={false}>`；`@joplo-app/plugin-viz` 的 `BarChart` 支持固定刻度 `domain`；同步升级官方与插件技能（单镜试排、光学对齐与留白守恒、自然关系短语、暂停控件全状态联动与独立 `dev` 工作流），并新增/重做 `loop-transformer-v2`、`recurrent-depth-loop`、`payment-idempotency`、`outbox-code-review`、`anthropic-agent-memory` 等示例（PR #133）。
+
 ## 0.9.0
 
 - **破坏性变更 & 新增叙事可视化插件（`@joplo-app/plugin-viz`）**：十三个包统一版本发行；新增第一方叙事数据可视化插件 `@joplo-app/plugin-viz`，统一提供 10 类图表组件（`DeltaBar`、`BarChart`、`RatioBar`、`LineChart`、`TimeLanes`、`ScatterPlot`、`Heatmap`、`Sankey`、`Waterfall`、`Radar`）与编译期确定性快照（`focusDatum` / `revealTo` / `setCursor` / `pinBaseline`）。原 `@joplo-app/plugin-ui` 的 `RatioBar` 与 `@joplo-app/plugin-diagram` 的 `TimeLanes` 统一迁入 `@joplo-app/plugin-viz`（PR #132）。

@@ -70,4 +70,4 @@ flow('Plan a weekend trip', { start: '/' })
 Full example: examples/camping.
 
 Related topics: demo, plugins, check
-<!-- joplo-skill 0.9.0 sha256:97c305cf962599ab3162cb21f60f63bab7556603714baf9a9b224f88c0efdaf3 -->
+<!-- joplo-skill 0.10.0 sha256:97c305cf962599ab3162cb21f60f63bab7556603714baf9a9b224f88c0efdaf3 -->

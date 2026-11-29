@@ -250,4 +250,4 @@ When the demo explains a topic (an election, a policy, a market move) instead of
 - Tell the user which cases have no expected result yet, which options do not cover a high-priority case, and which claims or tests remain unverified or not_run.
 
 Related topics: authoring, cases, demo, focus
-<!-- joplo-skill 0.9.0 sha256:472f12e1bb92d571cd2e94f95089f94226efaa4118fbe16a26fb8d834b24e576 -->
+<!-- joplo-skill 0.10.0 sha256:472f12e1bb92d571cd2e94f95089f94226efaa4118fbe16a26fb8d834b24e576 -->

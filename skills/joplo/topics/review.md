@@ -78,4 +78,4 @@ Example, scoped to one known option:
 - Authentication failures (exit 3) need the correct owner login/API key; never silently switch accounts. Invalid responses, quota errors and missing shares are failures, not approval. If the project CLI lacks these commands, check its version before changing the environment.
 
 Related topics: selection, check, publish
-<!-- joplo-skill 0.9.0 sha256:5506af13dc21a54e7ccfac093a244e6c70f09d17a70fb894eb0a435ca3d55921 -->
+<!-- joplo-skill 0.10.0 sha256:5506af13dc21a54e7ccfac093a244e6c70f09d17a70fb894eb0a435ca3d55921 -->
