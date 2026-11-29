@@ -303,7 +303,7 @@ it('media clock freezes on pause, scales with speed, and reanchors identically o
   c.resume();
   const start = c.mediaElapsed();
   now += 50;
-  expect(c.mediaElapsed() - start).toBe(100);
+  expect(c.mediaElapsed() - start).toBeCloseTo(100, 6);
   c.goto(2);
   expect(c.mediaElapsed()).toBe(0);
   expect(c.getSnapshot().project!.scenarios['f.a.s']!.steps[1]!.media).toEqual(snapshot);

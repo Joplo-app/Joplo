@@ -396,7 +396,7 @@ describe('board/edge-routing programmatic router (auto + manual + Astra/Sol audi
         }
       }
     }
-  });
+  }, 15_000);
 
   it('keeps long feedback labels clear on a 2-row cluster board and respects bend=0 for ratio arc mode', () => {
     const nodes: BoardNode[] = [

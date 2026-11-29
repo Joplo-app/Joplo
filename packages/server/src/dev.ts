@@ -342,6 +342,26 @@ export type Hub = {
 
 const projectUrl = (base: string, id: string) => `${base}#/${encodeURIComponent(id)}`;
 
+const activeSourceCacheSlots = new Set<number>();
+
+function acquireBoardCacheDir(web: { mode: 'dist' | 'source'; webDir: string }, serverInfoDir: string | null, home: string | null): { dir: string; release: () => void } {
+  if (web.mode === 'dist') {
+    const base = serverInfoDir ?? home ?? path.join(process.cwd(), '.joplo');
+    return { dir: path.join(base, 'vite-board'), release: () => undefined };
+  }
+  if (!process.env.VITEST && serverInfoDir) {
+    return { dir: path.join(serverInfoDir, 'vite-board'), release: () => undefined };
+  }
+  let slot = 0;
+  while (activeSourceCacheSlots.has(slot)) slot++;
+  activeSourceCacheSlots.add(slot);
+  const worker = process.env.VITEST_WORKER_ID ?? process.env.VITEST_POOL_ID ?? `p${process.pid}`;
+  return {
+    dir: path.join(web.webDir, 'node_modules/.vite-joplo', `${worker}-${slot}`),
+    release: () => { activeSourceCacheSlots.delete(slot); },
+  };
+}
+
 export async function createHub(opts: HubOptions = {}): Promise<Hub> {
   const log = opts.log ?? ((m: string) => process.stderr.write(m + '\n'));
   const watch = opts.watch !== false;
@@ -940,38 +960,45 @@ export async function createHub(opts: HubOptions = {}): Promise<Hub> {
     },
   };
 
-  server = await createServer({
-    configFile: false,
-    envDir: false,
-    root: web.mode === 'dist' ? web.appDir : web.webDir,
-    mode: 'development',
-    appType: 'spa',
-    clearScreen: false,
-    customLogger: makeLogger(log),
-    resolve: { dedupe: ['react', 'react-dom'], alias: web.mode === 'source' ? kitAliases(web, web.webDir) : [] },
-    plugins: [cssSourcePlugin(activeDirs, web), boardPlugin, ...(await webPlugins(web))],
-    // dist 形态不往 node_modules 里写缓存（可能只读，或被多个项目共享）
-    cacheDir: web.mode === 'dist' ? path.join(opts.home ?? path.join(process.cwd(), '.joplo'), 'vite') : path.join(web.webDir, 'node_modules/.vite-joplo'),
-    optimizeDeps:
-      web.mode === 'dist'
-        ? { noDiscovery: true, include: [] }
-        : {
-            include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-dev-runtime', 'react/jsx-runtime', 'motion', 'motion/react', 'roughjs', 'lucide-react', 'clsx', 'tailwind-merge', 'modern-screenshot', '@tokenroll/juice/primitives', '@tokenroll/juice/core', '@joplo-app/core > zod'],
-          },
-    server: {
-      host: '127.0.0.1',
-      port,
-      strictPort: true,
-      open: false,
-      ...(web.mode === 'dist' ? { fs: { allow: [web.webDir] } } : {}),
-      ...(watch ? { watch: { ignored: (p: string) => { const s = slotOfFile(p) ?? [...slots.values()].find((x) => p.startsWith(x.dir + path.sep)); return !!s && p !== s.dir && !isProjectSource(s.dir, p, s.watchIgnore ?? []); } } } : { watch: null, hmr: false }),
-    },
-  });
+  const boardCache = acquireBoardCacheDir(web, serverInfoDir ?? null, opts.home ?? null);
+  try {
+    server = await createServer({
+      configFile: false,
+      envDir: false,
+      root: web.mode === 'dist' ? web.appDir : web.webDir,
+      mode: 'development',
+      appType: 'spa',
+      clearScreen: false,
+      customLogger: makeLogger(log),
+      resolve: { dedupe: ['react', 'react-dom'], alias: web.mode === 'source' ? kitAliases(web, web.webDir) : [] },
+      plugins: [cssSourcePlugin(activeDirs, web), boardPlugin, ...(await webPlugins(web))],
+      // Isolate board Vite cache per project/worker slot to prevent concurrent optimizeDeps races.
+      cacheDir: boardCache.dir,
+      optimizeDeps:
+        web.mode === 'dist'
+          ? { noDiscovery: true, include: [] }
+          : {
+              include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-dev-runtime', 'react/jsx-runtime', 'motion', 'motion/react', 'roughjs', 'lucide-react', 'clsx', 'tailwind-merge', 'modern-screenshot', '@tokenroll/juice/primitives', '@tokenroll/juice/core', '@joplo-app/core > zod'],
+            },
+      server: {
+        host: '127.0.0.1',
+        port,
+        strictPort: true,
+        open: false,
+        ...(web.mode === 'dist' ? { fs: { allow: [web.webDir] } } : {}),
+        ...(watch ? { watch: { ignored: (p: string) => { const s = slotOfFile(p) ?? [...slots.values()].find((x) => p.startsWith(x.dir + path.sep)); return !!s && p !== s.dir && !isProjectSource(s.dir, p, s.watchIgnore ?? []); } } } : { watch: null, hmr: false }),
+      },
+    });
+  } catch (e) {
+    boardCache.release();
+    throw e;
+  }
 
   try {
     await server.listen();
   } catch (e) {
     await server.close().catch(() => undefined);
+    boardCache.release();
     const err = e as NodeJS.ErrnoException;
     if (err.code === 'EADDRINUSE' || /already in use/i.test(err.message ?? '')) throw new JoploError('USAGE', `Port ${port} is already in use; choose another port (--port), or stop the process using it`, { details: { code: 'EADDRINUSE' } });
     throw e;
@@ -1008,6 +1035,7 @@ export async function createHub(opts: HubOptions = {}): Promise<Hub> {
       await exportsHub.close();
       for (const s of [...slots.values()]) await deactivate(s);
       await server.close();
+      boardCache.release();
       if (serverInfoDir && readServerInfo(serverInfoDir)?.token === token) clearServerInfo(serverInfoDir, process.pid);
     },
   };
