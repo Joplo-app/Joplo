@@ -189,38 +189,98 @@ describe('D88 real browser input and clock',()=>{
     await page.waitForTimeout(200);expect((await snapshot()).time).toBe(frozen.time);expect(await page.locator('[data-jid="widget"]').getAttribute('data-progress')).toBe(drawing);expect(await page.locator('[data-joverlay="cursor"]').getAttribute('style')).toBe(cursor);
     await page.locator('#play').click();await position(1);await page.evaluate(()=>(window as any).fixtureCtl.stop());
   });
+  // A wheel dispatch may still be waiting for Chromium's compositor. Prove
+  // exploration happened before asking the player to restore a scripted frame.
+  const listOffset = () => page.locator('[data-jid="list"]').evaluate(el =>
+    Math.max(el.scrollTop, ...Array.from(el.querySelectorAll('*'), child => child.scrollTop)));
+  async function scriptedPixels() {
+    const stage = page.locator('[data-joplo-stage]');
+    // Juice can keep a tap visibly pressed beyond pointerup. Only compare
+    // settled frames. Keep the pixel checks independent of the state checks.
+    await stage.locator('[data-juice-press]').first().waitFor({ state: 'detached', timeout: 3000 });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
+    expect(await listOffset()).toBe(0);
+    expect(await page.getByRole('textbox',{name:'Name',exact:true}).inputValue()).toBe('');
+    expect(await page.locator('[data-jid="check"] [role="checkbox"]').getAttribute('aria-checked')).toBe('false');
+    expect(await page.getByText('Profile open',{exact:true}).isVisible()).toBe(false);
+    expect((await snapshot()).layer).toBeNull();
+    return stage.screenshot();
+  }
+  async function pixelDifference(pristine: Buffer, restored: Buffer) {
+    return page.evaluate(async ({a,b}) => {
+      const decode = async (s: string) => {
+        const image = new Image();
+        image.src = 'data:image/png;base64,' + s;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(image,0,0);
+        return ctx.getImageData(0,0,canvas.width,canvas.height);
+      };
+      const x = await decode(a), y = await decode(b);
+      if (x.width !== y.width || x.height !== y.height) throw new Error('Stage screenshot dimensions changed');
+      let max=0, count=0, left=x.width, right=0, top=x.height, bottom=0;
+      for (let i=0; i<x.data.length; i+=4) {
+        let changed=false;
+        for (let j=0; j<4; j++) {
+          const delta = Math.abs(x.data[i+j]! - y.data[i+j]!);
+          max=Math.max(max,delta);
+          changed ||= delta>0;
+        }
+        if (!changed) continue;
+        count++;
+        const col=(i/4)%x.width, row=Math.floor(i/4/x.width);
+        left=Math.min(left,col); right=Math.max(right,col);
+        top=Math.min(top,row); bottom=Math.max(bottom,row);
+      }
+      return {max, count, bounds:count ? {left,right,top,bottom} : null};
+    }, {a:pristine.toString('base64'), b:restored.toString('base64')});
+  }
   it('play discards every local edit: restored pixels equal a pristine scripted frame',async()=>{
     const start=async(local:boolean)=>{
       await at('main',1);
-      if(local){await page.getByRole('textbox',{name:'Name',exact:true}).fill('scratch');await page.locator('[data-jid="check"]').click();await page.getByRole('button',{name:'Profile',exact:true}).click();await page.locator('[data-jid="list"]').hover();await page.mouse.wheel(0,700);}
-      await page.mouse.move(1270,950);await page.evaluate(()=>{const c=(window as any).fixtureCtl;c.reducedMotion=true;void c.play();c.pause();});
-      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-      return page.locator('[data-joplo-stage]').screenshot();
+      if(local) {
+        await page.getByRole('textbox',{name:'Name',exact:true}).fill('scratch');
+        await page.locator('[data-jid="check"]').click();
+        await page.getByRole('button',{name:'Profile',exact:true}).click();
+        await page.locator('[data-jid="list"]').hover();
+        await page.mouse.wheel(0,700);
+        await expect.poll(listOffset, {timeout:3000}).toBeGreaterThan(0);
+      }
+      await page.mouse.move(1270,950);
+      await page.locator('#play').focus();
+      await page.evaluate(()=>{const c=(window as any).fixtureCtl;c.reducedMotion=true;void c.play();c.pause();});
+      return scriptedPixels();
     };
     const pristine=await start(false),restored=await start(true);
     fs.mkdirSync(path.join(REPO,'output/playwright'),{recursive:true});fs.writeFileSync(path.join(REPO,'output/playwright/p1d-play-pristine.png'),pristine);fs.writeFileSync(path.join(REPO,'output/playwright/p1d-play-restored.png'),restored);
-    expect(hash(restored)).toBe(hash(pristine));expect((await snapshot()).layer).toBeNull();expect(errors).toEqual([]);
+    const report = restored.equals(pristine) ? undefined : JSON.stringify(await pixelDifference(pristine,restored));
+    expect(hash(restored),report).toBe(hash(pristine));
+    expect(errors).toEqual([]);
   });
   it('discarding a local pan restores the frozen scripted camera geometry',async()=>{
     await at('main',1);await page.evaluate(()=>{const c=(window as any).fixtureCtl;c.reducedMotion=true;void c.play();c.pause();});
     await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     const camera=page.locator('[data-joplo-stage] > div').first();
     const original=await camera.evaluate(el=>({matrix:getComputedStyle(el).transform,box:JSON.stringify(el.getBoundingClientRect())}));
-    const pristine=await page.locator('[data-joplo-stage]').screenshot();
+    const pristine=await scriptedPixels();
     await page.mouse.move(900,700);await page.mouse.down();await page.mouse.move(960,740,{steps:5});await page.mouse.up();
     expect(await page.locator('[data-joplo-stage]').getAttribute('data-user-zoom')).not.toBeNull();
     await page.locator('#play').click();await page.evaluate(()=>(window as any).fixtureCtl.pause());await page.mouse.move(1270,950);
     await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     expect(await camera.evaluate(el=>({matrix:getComputedStyle(el).transform,box:JSON.stringify(el.getBoundingClientRect())}))).toEqual(original);
     expect(await page.locator('[data-joplo-stage]').getAttribute('data-user-zoom')).toBeNull();
-    const restored=await page.locator('[data-joplo-stage]').screenshot();
+    const restored=await scriptedPixels();
     // Chromium can round an antialiased corner by one gray level after a transform.
     // Any geometric/content difference exceeds this strict per-channel tolerance.
-    const difference=await page.evaluate(async({a,b})=>{
-      const decode=async(s:string)=>{const image=new Image();image.src='data:image/png;base64,'+s;await image.decode();const c=document.createElement('canvas');c.width=image.width;c.height=image.height;const ctx=c.getContext('2d')!;ctx.drawImage(image,0,0);return ctx.getImageData(0,0,c.width,c.height).data;};
-      const x=await decode(a),y=await decode(b);let max=0,count=0;for(let i=0;i<x.length;i+=4){let different=false;for(let j=0;j<3;j++){const delta=Math.abs(x[i+j]!-y[i+j]!);max=Math.max(max,delta);different ||= delta>0;}if(different)count++;}return{max,count};
-    },{a:pristine.toString('base64'),b:restored.toString('base64')});
-    expect(difference.max).toBeLessThanOrEqual(1);expect(difference.count).toBeLessThan(100);
+    const difference=await pixelDifference(pristine,restored);
+    expect(difference.max, JSON.stringify(difference)).toBeLessThanOrEqual(1);
+    expect(difference.count, JSON.stringify(difference)).toBeLessThan(100);
     fs.writeFileSync(path.join(REPO,'output/playwright/p1d-pan-comparison.json'),JSON.stringify(difference));
   });
 
@@ -303,7 +363,7 @@ describe('D88 real browser input and clock',()=>{
   },120000);
 
   it('BR-3 scripted scroll restores earlier prefixes, reset, same-stage scenarios and local exploration',async()=>{
-    const offset=()=>page.locator('[data-jid="list"]').evaluate(el=>Math.max(el.scrollTop,...[...el.querySelectorAll('*')].map(e=>e.scrollTop)));
+    const offset=listOffset;
     const jump=async(n:number)=>{await page.evaluate(n=>(window as any).fixtureCtl.goto(n),n);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));};
     await at('rewind',0);expect(await offset()).toBe(0);
     await jump(1);expect(await offset()).toBe(300);
