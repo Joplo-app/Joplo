@@ -16,7 +16,8 @@ import { usePluginStatus } from './plugins';
 import type { ComponentCtx, ComponentInstance, PluginNode } from '@joplo-app/kit/plugin';
 export type RenderMode = 'review' | 'demo' | 'render';
 
-export type RenderCtx = {
+import type { StageHud } from '@joplo-app/kit/renderer-internal';
+export type RenderCtx = StageHud & {
   sampling?:boolean;
   frameReadiness?:FrameReadiness;
   assets?: Readonly<Record<string,string>>;

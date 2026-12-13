@@ -1,3 +1,4 @@
+import { controlTarget } from '../renderer/control-target';
 import { useI18n } from '../i18n/context';
 /**
  * 舞台覆盖层：鼠标指针、点击波纹、聚焦高亮、点错位置时目标闪两下（提示文字在 StageViewport 顶部居中）。说明与 explain 在画面下方的字幕区（Subtitle），不叠在画面上。
@@ -13,7 +14,7 @@ import { rectOf } from '../renderer/rect';
 type Box = { x: number; y: number; w: number; h: number };
 
 /** 每帧测量若干元素在画框内的位置（弹窗进场动画期间也能跟上）。 */
-function useBoxes(stage: HTMLElement | null, ids: (string | null | undefined)[]): Record<string, Box> {
+function useBoxes(stage: HTMLElement | null, ids: (string | null | undefined)[], choice?: string): Record<string, Box> {
   const [boxes, setBoxes] = useState<Record<string, Box>>({});
   const key = ids.filter(Boolean).join('|');
   useEffect(() => {
@@ -27,7 +28,7 @@ function useBoxes(stage: HTMLElement | null, ids: (string | null | undefined)[])
       const out: Record<string, Box> = {};
       for (const id of list) {
         // 输入组件的根包含 label 等，光标与高亮对准真正的控件
-        const el = stage.querySelector<HTMLElement>(`[data-jcontrol="${CSS.escape(id)}"]`) ?? stage.querySelector<HTMLElement>(`[data-jid="${CSS.escape(id)}"]`);
+        const el = controlTarget(stage, id, id === ids[0] ? choice : undefined);
         if (!el) continue;
         const r = rectOf(el);
         out[id] = { x: (r.left - rr.left) / s, y: (r.top - rr.top) / s, w: r.width / s, h: r.height / s };
@@ -41,7 +42,7 @@ function useBoxes(stage: HTMLElement | null, ids: (string | null | undefined)[])
     };
     tick();
     return () => cancelAnimationFrame(raf);
-  }, [stage, key]);
+  }, [stage, key, ids[0], choice]);
   return boxes;
 }
 
@@ -49,6 +50,7 @@ export function Overlay({
   snap,
   stage,
   nextTargetId,
+  nextChoice,
   setCursorEl,
   onBackToDemo,
   onDismiss,
@@ -56,6 +58,7 @@ export function Overlay({
   snap: Snapshot;
   stage: HTMLElement | null;
   nextTargetId: string | null;
+  nextChoice?: string;
   setCursorEl: (el: HTMLElement | null) => void;
   onBackToDemo: () => void;
   onDismiss: () => void;
@@ -65,7 +68,7 @@ export function Overlay({
   const n = snap.notice;
   const anchorId = n && 'nodeId' in n ? n.nodeId : null;
   const showFocus = !snap.busy && nextTargetId;
-  const boxes = useBoxes(stage, [showFocus ? nextTargetId : null, anchorId, snap.preview?.nodeId]);
+  const boxes = useBoxes(stage, [showFocus ? nextTargetId : null, anchorId, snap.preview?.nodeId], showFocus ? nextChoice : undefined);
   const focus = showFocus && nextTargetId ? boxes[nextTargetId] : undefined;
   const anchor = anchorId ? boxes[anchorId] : undefined;
   const prevBox = snap.preview ? boxes[snap.preview.nodeId] : undefined;

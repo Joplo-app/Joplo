@@ -12,7 +12,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { work, chapter } from '@joplo-app/kit';
 import { jsx } from '@joplo-app/kit/jsx-runtime';
-import { compile, scopeProject, REVIEW_LIMITS, type Project } from '@joplo-app/core';
+import { compile, scopeProject, REVIEW_LIMITS, type Project, type ScopeBorrowed } from '@joplo-app/core';
+import type { buildSite } from '@joplo-app/server';
 import { runCli } from '../src/cli.ts';
 import { writeCredentials } from '../src/cloud.ts';
 import { prContext } from '../src/cloud-pr.ts';
@@ -32,7 +33,7 @@ let plan: 'free' | 'pro', rejectReview: number;
 const browser = vi.fn(async () => true);
 const files = { 'index.html': '<html><script type="application/json" id="joplo-ir">{"project":{"mode":"publish","features":{},"works":{},"scenarios":{}}}</script></html>', 'assets/a.css': 'body{}' };
 let built: Record<string, string>;
-const build = vi.fn(async ({ outDir, review }: { outDir?: string; review?: boolean }) => {
+const build = vi.fn<typeof buildSite>(async ({ outDir, review }) => {
   const out = review ? { ...built, 'index.html': built['index.html']!.replace('"mode":"publish"', '"mode":"review"') } : built;
   for (const [p, content] of Object.entries(out)) { await mkdir(join(outDir!, p, '..'), { recursive: true }); await writeFile(join(outDir!, p), content); }
   return { outDir: outDir!, files: Object.keys(out), diagnostics: [], routes: [], scenarios: [] };
@@ -388,8 +389,8 @@ test('服务端因 review 字段返回 400：普通 share 去掉 review 重试�
 
 // ---------- 按场景保密分享（D75） ----------
 /** 假的范围构建：产物 IR 只有范围内的场景，并返回 scope（与 @joplo-app/server 的 buildSite 一致）。 */
-const scopedBuild = (borrowed: unknown[] = []) => async ({ outDir, scope }: { outDir?: string; scope?: { scenarios?: string[] } }) => {
-  const ids = scope?.scenarios ?? [];
+const scopedBuild = (borrowed: ScopeBorrowed[] = []): typeof buildSite => async ({ outDir, scope }) => {
+  const ids = [...(scope?.scenarios ?? [])];
   const html = `<html><script type="application/json" id="joplo-ir">${JSON.stringify({ project: { mode: 'publish', features: { f: {} }, works: {}, scenarios: Object.fromEntries(ids.map(id => [id, {}])) }, home: null, scoped: true })}</script></html>`;
   await mkdir(outDir!, { recursive: true }); await writeFile(join(outDir!, 'index.html'), html);
   return { outDir: outDir!, files: ['index.html'], diagnostics: [], routes: [], scenarios: ids, scope: { key: [...ids].sort().join(','), scenarios: ids, entryIds: ['f'], borrowed } };
@@ -453,10 +454,10 @@ test('share --work：独立作品范围、摘要与草稿拒绝；评审版不�
   }]));
   devIr = compile(source, 'dev').project!;
   expect(devIr).not.toBeNull();
-  build.mockImplementationOnce(async opts => ({ ...await scopedBuild()(opts as any),
+  build.mockImplementationOnce(async opts => ({ ...await scopedBuild()(opts),
     entries: [{ id: 'demo', title: 'demo', slices: 1, sequencing: 'linear' }],
     diagnostics: [{ code: 'WORK_DRAFT_SKIPPED', severity: 'info', source: 'structure', message: 'Draft work "old" was skipped' }],
-  }) as any);
+  }));
   const r = await cli(['share', project, '--work', 'demo', '--no-review', '--format=json'], { JOPLO_API_KEY: apiKey });
   expect(r.code, r.stdout + r.stderr).toBe(0);
   expect(build.mock.calls[0]![0]).toMatchObject({ scope: { scenarios: ['demo.intro'] } });
@@ -477,8 +478,8 @@ test.each(['stage','on','routes','translated'] as const)('分享请求的全部 
   build.mockImplementation(async opts=>{
     const baseResult=await original(opts);
     const publicProject=compile(publicationSource(kind),opts.review?'review':'publish').project!;
-    const request=(opts as typeof opts & {scope?:{scenarios:string[]}}).scope;
-    const scoped=request?scopeProject(publicProject,request.scenarios,opts.review?'review':'publish'):undefined;
+    const scenarios=opts.scope?.scenarios;
+    const scoped=scenarios?scopeProject(publicProject,scenarios,opts.review?'review':'publish'):undefined;
     await writeFile(join(baseResult.outDir,'index.html'),`<script type="application/json" id="joplo-ir">${JSON.stringify({project:scoped?.project??publicProject})}</script>`);
     return {...baseResult,...(scoped?{scope:scoped.info}:{})};
   });

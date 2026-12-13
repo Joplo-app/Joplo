@@ -1,6 +1,6 @@
 {
   "name": "@joplo-app/plugin-ui",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "type": "module",
   "joplo": {
     "api": 2
@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@joplo-app/kit": "workspace:*",
+    "@tokenroll/juice": "0.8.0",
     "react": "19.3.1",
     "motion": "14.9.1",
     "clsx": "2.1.1",

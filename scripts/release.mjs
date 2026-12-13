@@ -530,6 +530,11 @@ async function smoke() {
       assert(installed === fs.readFileSync(path.join(REPO, 'skills', name, 'SKILL.md'), 'utf8'), `skill install 写出的 ${name}/SKILL.md 应与仓库 skills/${name}/SKILL.md 逐字一致（运行 pnpm skills:build）`);
     }
 
+    for (const recipe of ['decision', 'changes']) {
+      const extract = sh(joplo, ['skill', 'ui/' + recipe, '--section', 'Runnable work'], project);
+      assert(extract.stdout.includes('...' + recipe + '({') && !extract.stdout.includes('## Author and verify'),
+        'Installed CLI should return the runnable section of ui/' + recipe);
+    }
     writeSkillReadingDemo(project);
     const readingCheck=sh(joplo,['check'],project);
     assert(/0 error/.test(readingCheck.stdout),'Demo authored from installed skills must pass check');

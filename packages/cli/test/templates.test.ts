@@ -23,16 +23,16 @@ test('default selects the template repository default branch; custom refs/subdir
  expect(()=>parseTemplate('github:owner/repo/../secret')).toThrow(/模板/);
 });
 test('anonymous download selects only requested subdirectory and initializes exact versions',async()=>{
- const parent=await temp(),root=join(parent,'new-project');const fetcher=vi.fn(async()=>reply());
- const r=await initProject(root,'Quote " and newline\n project',{skill:false,templateDeps:{fetch:fetcher as typeof fetch,env:{},ghToken:()=>undefined}});
+ const parent=await temp(),root=join(parent,'new-project');const fetcher=vi.fn<typeof fetch>(async()=>reply());
+ const r=await initProject(root,'Quote " and newline\n project',{skill:false,templateDeps:{fetch:fetcher,env:{},ghToken:()=>undefined}});
  expect(fetcher.mock.calls[0]![0]).toContain('codeload.github.com/Joplo-app/joplo-templates/tar.gz/HEAD');
  expect(r.version).toBe(JSON.parse(await readFile(join(root,'package.json'),'utf8')).devDependencies.joplo);
  expect(await readFile(join(root,'joplo.config.ts'),'utf8')).toContain('Quote \\" and newline\\n project');
  expect(r.written).toEqual(['package.json','joplo.config.ts']);
 });
 test.each(['env','gh'])('private token from %s reaches only GitHub API, never codeload or files',async source=>{
- const token='private-test-token';const fetcher=vi.fn(async(url:unknown)=>String(url).startsWith('https://api.github.com')?new Response(null,{status:302,headers:{location:'https://codeload.github.com/owner/repo/legacy.tar.gz/ref'}}):reply());
- const result=await loadTemplate('github:owner/repo/starter#ref',{env:source==='env'?{GITHUB_TOKEN:token}:{},ghToken:()=>source==='gh'?token:undefined,fetch:fetcher as typeof fetch});
+ const token='private-test-token';const fetcher=vi.fn<typeof fetch>(async url=>String(url).startsWith('https://api.github.com')?new Response(null,{status:302,headers:{location:'https://codeload.github.com/owner/repo/legacy.tar.gz/ref'}}):reply());
+ const result=await loadTemplate('github:owner/repo/starter#ref',{env:source==='env'?{GITHUB_TOKEN:token}:{},ghToken:()=>source==='gh'?token:undefined,fetch:fetcher});
  expect(fetcher.mock.calls[0]![1]).toMatchObject({headers:{Authorization:`Bearer ${token}`}});
  expect(fetcher.mock.calls[1]![1]).not.toHaveProperty('headers');
  expect([...result.files.values()].map(x=>x.toString()).join('')).not.toContain(token);
@@ -66,12 +66,12 @@ test('empty or incomplete local templates fail before creating target; existing 
 
 // Bare names are reserved for the product, regardless of directories in cwd.
 test.each(['starter', 'work', 'new-show-2', '0'])('built-in %s downloads only its default-branch repository subdirectory', async name => {
- const fetcher = vi.fn(async () => reply(tar({
+ const fetcher = vi.fn<typeof fetch>(async () => reply(tar({
   [`repo/${name}/package.json`]: '{"name":"__PACKAGE_NAME__"}',
   [`repo/${name}/joplo.config.ts`]: 'export default {}',
   'repo/other/private.txt': 'not selected',
  })));
- const result = await loadTemplate(name, { env:{}, ghToken:()=>undefined, fetch:fetcher as typeof fetch});
+ const result = await loadTemplate(name, { env:{}, ghToken:()=>undefined, fetch:fetcher});
  expect(result.source).toBe(`github:Joplo-app/joplo-templates/${name}`);
  expect([...result.files.keys()]).toEqual(['package.json', 'joplo.config.ts']);
  expect(fetcher.mock.calls[0]![0]).toBe('https://codeload.github.com/Joplo-app/joplo-templates/tar.gz/HEAD');
@@ -84,8 +84,8 @@ test.each(['work#main', 'starter%2fsecret', '', 'Work', 'work_show', '-work', 'w
 });
 test('a new name needs no CLI release; missing directory links to the template repository', async () => {
  const target=join(await temp(),'missing');
- const fetcher=vi.fn(async()=>reply(tar({'repo/starter/package.json':'{}','repo/starter/joplo.config.ts':'export default {}'})));
- await expect(initProject(target,undefined,{template:'new-template',templateDeps:{env:{},ghToken:()=>undefined,fetch:fetcher as typeof fetch}})).rejects.toThrow(/模板仓库里没有这个模板.*https:\/\/github.com\/Joplo-app\/joplo-templates/);
+ const fetcher=vi.fn<typeof fetch>(async()=>reply(tar({'repo/starter/package.json':'{}','repo/starter/joplo.config.ts':'export default {}'})));
+ await expect(initProject(target,undefined,{template:'new-template',templateDeps:{env:{},ghToken:()=>undefined,fetch:fetcher}})).rejects.toThrow(/模板仓库里没有这个模板.*https:\/\/github.com\/Joplo-app\/joplo-templates/);
  expect(fetcher.mock.calls[0]![0]).toBe('https://codeload.github.com/Joplo-app/joplo-templates/tar.gz/HEAD');
  await expect(stat(target)).rejects.toMatchObject({code:'ENOENT'});
  expect(parseTemplate('github:owner/repo/team')).toEqual({kind:'github',owner:'owner',repo:'repo',subdir:'team',ref:'HEAD'});

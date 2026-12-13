@@ -1,6 +1,6 @@
 /**
  * 全屏模式（T-stage）：浏览器 Fullscreen API；状态只在本页（不写进 URL）。Esc 由浏览器退出全屏。
- * 全屏时播放控制浮在画面下方，鼠标静止约 FULLSCREEN_IDLE_MS 后淡出，移动鼠标重新出现（基于 Juice v0.2.0 useIdleVisibility）。
+ * 全屏时播放控制浮在画面下方，鼠标静止约 FULLSCREEN_IDLE_MS 后淡出，移动鼠标重新出现（基于 Juice useIdleVisibility）。
  */
 import { useCallback, useEffect, useState, type RefObject } from 'react';
 import { useIdleVisibility } from '@tokenroll/juice/primitives';

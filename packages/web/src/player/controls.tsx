@@ -1,7 +1,7 @@
 import { useI18n } from '../i18n/context';
 /**
- * 看板控件原语（基于 @tokenroll/juice v0.2.0 primitives 构建，继承看板 Token --jb-*）：
- * - 按钮（Juice 触觉按钮 + 程序化触觉音效）、快捷键（Juice Kbd）、分段控件（.j-seg / .j-seg-btn）、下拉菜单（.j-menu-list / .j-menu-item + Juice Separator）、开关（Juice Switch v0.2.0）。
+ * 看板控件原语（基于 @tokenroll/juice primitives 构建，继承看板 Token --jb-*）：
+ * - 按钮（Juice 触觉按钮 + 程序化触觉音效）、快捷键（Juice Kbd）、分段控件（.j-seg / .j-seg-btn）、下拉菜单（.j-menu-list / .j-menu-item + Juice Separator）、开关（Juice Switch）。
  * - 剥离生硬 1.5px 黑线框，统一使用同心圆角、微妙色阶对比与弹簧按压反馈。
  * - 文字一律不换行（whitespace-nowrap）；收起成图标的按钮，悬停提示里写全称和快捷键（useTip）。
  */
@@ -9,12 +9,13 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'rea
 import { Check, ChevronDown, Clapperboard, Ellipsis } from 'lucide-react';
 import {
   Kbd as JuiceKbd,
+  SegmentedControl as JuiceSegmented,
   Separator as JuiceSeparator,
   Switch as JuiceSwitch,
   playJuiceSound,
   type JuiceSoundName,
 } from '@tokenroll/juice/primitives';
-import { JBtn } from '@/lib/juice';
+import { JAction, JBtn } from '@/lib/juice';
 import { cn } from '@/lib/utils';
 import { Popover, useTip } from './popover';
 import type { Placement } from './popover-place';
@@ -48,7 +49,7 @@ const JUICE_VARIANT: Record<BtnVariant, 'primary' | 'secondary' | 'ghost'> = {
   ghost: 'ghost',
 };
 
-const base = 'jb-focus shrink-0 gap-1.5 whitespace-nowrap rounded-[10px] font-jb text-[13px] font-medium leading-none transition-[transform,background-color,color] duration-100 active:scale-[0.96] disabled:pointer-events-none';
+const base = 'min-h-0 py-0 jb-focus shrink-0 gap-1.5 whitespace-nowrap rounded-[10px] font-jb text-[13px] font-medium leading-none transition-[transform,background-color,color] duration-100 active:scale-[0.96] disabled:pointer-events-none';
 const VARIANT: Record<BtnVariant, { off: string; on: string }> = {
   default: {
     off: 'bg-[var(--juice-w6)] text-jb-fg hover:bg-[var(--juice-w12)] active:bg-jb-press',
@@ -98,7 +99,7 @@ type BtnProps = {
   ref?: Ref<HTMLButtonElement>;
 } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'title'>;
 
-/** 按钮（封装 Juice v0.2.0 触觉按钮）：icon + 文字；iconOnly 时只有图标，文字作为悬停提示与无障碍标签。children 放在文字后面。 */
+/** 按钮（封装 Juice 触觉按钮）：icon + 文字；iconOnly 时只有图标，文字作为悬停提示与无障碍标签。children 放在文字后面。 */
 export function Btn({ icon, label, iconOnly = false, iconAfter = false, size = 32, variant = 'default', selected, title, kbd, tipPlacement, sound, className, children, ref, ...rest }: BtnProps) {
   const tipText = title ?? (iconOnly ? label : null);
   const [tip, tipNode] = useTip(tipText || kbd ? <TipText text={tipText ?? label} kbd={kbd} /> : null, { placement: tipPlacement });
@@ -141,45 +142,16 @@ export function Kbd({ children, className }: { children: ReactNode; className?: 
 
 /** 分段控件（Juice .j-seg / .j-seg-btn 同心槽位，支持 value = null、每项 testid 与轻触音效）。 */
 export function Segmented<T extends string>({ value, items, onChange, label, testid, full, size = 32 }: { value: T | null; items: { value: T; label: ReactNode; testid?: string; title?: string; icon?: ReactNode }[]; onChange: (v: T) => void; label: string; testid?: string; full?: boolean; size?: 32 | 36 }) {
-  const select = (next: T) => {
-    if (next !== value) playJuiceSound('tap');
-    onChange(next);
-  };
-  const onKey = (e: React.KeyboardEvent, i: number) => {
-    const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-    if (!d) return;
-    e.preventDefault();
-    const next = items[(i + d + items.length) % items.length]!;
-    select(next.value);
-    ((e.currentTarget.parentElement?.children[(i + d + items.length) % items.length] as HTMLElement | undefined) ?? null)?.focus();
-  };
   return (
-    <div role="radiogroup" aria-label={label} className={cn('j-seg shrink-0 rounded-[11px] p-[3px]', size === 32 ? 'h-8' : 'h-9', full && 'flex w-full')} data-testid={testid}>
-      {items.map((it, i) => {
-        const on = value === it.value;
-        return (
-          <button
-            key={it.value}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            data-active={on ? 'true' : undefined}
-            tabIndex={on || (value === null && i === 0) ? 0 : -1}
-            title={it.title}
-            data-testid={it.testid}
-            onClick={() => select(it.value)}
-            onKeyDown={(e) => onKey(e, i)}
-            className={cn(
-              'j-seg-btn jb-focus h-full min-w-0 justify-center gap-1.5 whitespace-nowrap rounded-[8px] px-3 font-jb text-[13px] leading-none',
-              full && 'flex-1 truncate',
-              on && 'font-semibold',
-            )}
-          >
-            {it.icon}
-            {it.label}
-          </button>
-        );
-      })}
+    <div data-testid={testid} className={cn('min-w-0 shrink-0', full && 'w-full')}>
+      <JuiceSegmented
+        role="group"
+        aria-label={label}
+        value={value}
+        onChange={onChange}
+        options={items.map(({ testid, ...item }) => ({ ...item, 'data-testid': testid }))}
+        className={cn('jb-segmented', size === 32 ? 'h-8' : 'h-9', full && 'flex w-full [&>.j-seg-btn]:flex-1')}
+      />
     </div>
   );
 }
@@ -207,7 +179,7 @@ export function MenuList({ items, onPick, testid }: { items: MenuEntry[]; onPick
         ) : 'custom' in it ? (
           <div key={it.id}>{it.custom}</div>
         ) : (
-          <button
+          <JAction
             key={it.id}
             type="button"
             role={it.radio ? 'menuitemradio' : it.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
@@ -238,7 +210,7 @@ export function MenuList({ items, onPick, testid }: { items: MenuEntry[]; onPick
             )}
             {it.hint ? <span className="shrink-0 font-jb-mono text-[11px] text-jb-faint">{it.hint}</span> : null}
             {it.checked ? <Check className="size-4 shrink-0" aria-hidden /> : null}
-          </button>
+          </JAction>
         ),
       )}
     </div>
@@ -319,7 +291,7 @@ export function MenuButton({
   );
 }
 
-/** 开关（直接封装 @tokenroll/juice v0.2.0 Switch + Joplo 暖黄开启态与 latch 声效，零圆钮溢出）。 */
+/** 开关（直接封装 @tokenroll/juice Switch + Joplo 暖黄开启态与 latch 声效，零圆钮溢出）。 */
 export function Switch({ on, onChange, label, testid, title, className }: { on: boolean; onChange: (on: boolean) => void; label: string; testid?: string; title?: string; className?: string }) {
   const [tip, tipNode] = useTip(title ?? null);
   return (

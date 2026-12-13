@@ -1,4 +1,14 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ChangesView } from './changes-view.tsx';
+import { DecisionView } from './decision-view.tsx';
+import {
+  AppShell as JuiceShell, AppHeader, Avatar as JuiceAvatar, Card as JuiceCard,
+  EmptyState as JuiceEmpty, Separator, Surface, Table as JuiceTable,
+  Alert as JuiceAlert, Badge as JuiceBadge, Button as JuiceButton, Checkbox as JuiceCheckbox,
+  IconButton, Input, Kbd as JuiceKbd, KeyValueList, Pagination as JuicePagination, Progress as JuiceProgress,
+  RadioGroup as JuiceRadioGroup, Select as JuiceSelect, Skeleton as JuiceSkeleton, Spinner as JuiceSpinner,
+  Switch as JuiceSwitch, Textarea as JuiceTextarea, type ButtonVariant,
+} from './juice.ts';
+import { createContext, useId, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
 import { motion } from '@joplo-app/kit/renderer';
@@ -119,12 +129,8 @@ function Code({ node, p, children }: NodeProps) {
 }
 
 function Kbd({ node, p, children }: NodeProps) {
-  const root = useRoot(node, p, { className: 'jbox', style: { display: 'inline-block', fontFamily: MONO, fontSize: 12, padding: '0 6px', borderBottomWidth: 3, borderColor: LINE_STRONG, borderRadius: 4, background: SUBTLE } });
-  return (
-    <kbd {...root} data-soft="">
-      {children}
-    </kbd>
-  );
+  const root = useRoot(node, p);
+  return <JuiceKbd {...root}>{children}</JuiceKbd>;
 }
 
 function Blockquote({ node, p, children }: NodeProps) {
@@ -152,9 +158,9 @@ function Anchor({ node, p, disabled, children }: NodeProps) {
   const c = color(p.c) ?? INFO;
   const root = useRoot(node, p, { disabled, className: 'cursor-pointer', style: { color: disabled ? DIMMED : c, textDecoration: p.underline === 'never' ? 'none' : 'underline', textUnderlineOffset: 4, fontSize: fontSize(p.size) } });
   return (
-    <a {...root} role="link" tabIndex={0}>
+    <JuiceButton {...root} variant="link" role="link" disabled={disabled} style={{ minHeight: 0, padding: 0, ...root.style }}>
       {children}
-    </a>
+    </JuiceButton>
   );
 }
 
@@ -264,19 +270,11 @@ function Center({ node, p, children }: NodeProps) {
 }
 
 function Paper({ node, p, children }: NodeProps) {
-  const mode = useStroke();
-  const border = p.withBorder === true;
   const shadow = typeof p.shadow === 'string' && p.shadow !== 'none';
-  const root = useRoot(node, p, {
-    className: border ? 'jbox' : undefined,
-    style: { background: SURFACE, borderRadius: p.radius !== undefined ? radius(p.radius) : 'var(--jp-radius)', ...(shadow ? { boxShadow: 'var(--jp-shadow)' } : {}), position: 'relative' },
-  });
-  return (
-    <div {...root} data-soft="">
-      {border ? <Rough seedKey={node.id} stroke={SOFT} /> : null}
-      {children}
-    </div>
-  );
+  const root = useRoot(node, p, { style: {
+    borderRadius: radius(p.radius), boxShadow: shadow || p.withBorder ? undefined : 'none',
+  } });
+  return <Surface {...root} padding="none" variant={shadow ? 'slab' : 'flat'}>{children}</Surface>;
 }
 
 function Card({ node, p, children }: NodeProps) {
@@ -284,15 +282,10 @@ function Card({ node, p, children }: NodeProps) {
   const pad = spaceNum(r('padding'), SPACING.md!);
   const border = p.withBorder === true;
   const root = useRoot(node, p, {
-    className: 'jbox jcard [.jstage[data-stroke=clean]_&]:rounded-lg',
-    style: { display: 'flex', flexDirection: 'column', background: SURFACE, padding: pad, ['--jcard-p' as string]: `${pad}px` },
+    className: 'jcard',
+    style: { display: 'flex', flexDirection: 'column', gap: 0, padding: pad, ['--jcard-p' as string]: `${pad}px` },
   });
-  return (
-    <div {...root} data-soft={border ? undefined : ''}>
-      <Rough seedKey={node.id} stroke={border ? INK : SOFT} />
-      {children}
-    </div>
-  );
+  return <JuiceCard {...root} padding="none" variant={border ? 'flat' : 'slab'}>{children}</JuiceCard>;
 }
 function CardSection({ node, p, children }: NodeProps) {
   const border = p.withBorder === true;
@@ -309,8 +302,8 @@ function Divider({ node, p }: NodeProps) {
   const pos = str(p.labelPosition, 'left');
   const c = color(p.color) ?? LINE;
   const root = useRoot(node, p, { style: vertical ? { alignSelf: 'stretch', width: 1, background: c, flexShrink: 0 } : { display: 'flex', alignItems: 'center', gap: 8, width: '100%', color: DIMMED, fontSize: 13 } });
-  if (vertical) return <div {...root} role="separator" aria-orientation="vertical" />;
-  const line = <span style={{ flex: 1, height: 1, background: c }} />;
+  if (vertical) return <div {...root}><Separator decorative={false} orientation="vertical" style={{ background: c, height: '100%' }} /></div>;
+  const line = <Separator style={{ flex: 1, height: 1, alignSelf: 'center', background: c }} />;
   return (
     <div {...root} role="separator">
       {label && pos !== 'left' ? line : null}
@@ -321,7 +314,8 @@ function Divider({ node, p }: NodeProps) {
 }
 
 function ScrollArea({ node, p, children }: NodeProps) {
-  const root = useRoot(node, p, { style: { position: 'relative', overflow: 'auto' } });
+  // Scroll replay reads scrollTop on the annotated viewport itself.
+  const root = useRoot(node, p, { className: 'j-scroll-viewport', style: { position: 'relative', overflow: 'auto' } });
   return <div {...root}>{children}</div>;
 }
 
@@ -350,9 +344,9 @@ function AppShell({ node, p, children }: NodeProps) {
   });
   return (
     <ShellContext.Provider value={{ layout, autoBurger: !hasBurger && (layout.mobile.navbar || false) && !!layout.navbar }}>
-      <div {...root} data-shell-mobile={layout.mobile.navbar ? '' : undefined}>
+      <JuiceShell {...root} sidebarWidth={navW} data-shell-mobile={layout.mobile.navbar ? '' : undefined}>
         {children}
-      </div>
+      </JuiceShell>
     </ShellContext.Provider>
   );
 }
@@ -362,14 +356,14 @@ function ShellHeader({ node, p, children }: NodeProps) {
   const root = useRoot(node, p, { style: { gridArea: 'h', borderBottom: `1px solid ${LINE}`, background: SURFACE, minWidth: 0, position: 'relative', zIndex: 2 } });
   if (shell?.layout.header?.collapsed) return null;
   return (
-    <header {...root}>
+    <AppHeader {...root} style={{ height: '100%', display: 'block', padding: 0, ...root.style }}>
       {shell?.autoBurger ? (
         <span aria-hidden data-jauto-burger="" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }}>
           <BurgerIcon opened={false} size={18} />
         </span>
       ) : null}
       <div style={{ height: '100%', paddingLeft: shell?.autoBurger ? 40 : 0 }}>{children}</div>
-    </header>
+    </AppHeader>
   );
 }
 
@@ -385,7 +379,8 @@ function ShellSide({ node, p, children }: NodeProps) {
       : { gridArea: nav ? 'n' : 'a', background: SUBTLE, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', [nav ? 'borderRight' : 'borderLeft']: `1px solid ${LINE}` },
   });
   if (region?.collapsed) return null;
-  return <nav {...root}>{children}</nav>;
+  return <JuiceShell.Sidebar {...root} hideOnMobile={false} role="navigation"
+    style={{ width: 'auto', height: 'auto', ...root.style }}>{children}</JuiceShell.Sidebar>;
 }
 
 function ShellMain({ node, p, children }: NodeProps) {
@@ -393,7 +388,7 @@ function ShellMain({ node, p, children }: NodeProps) {
   const { width, state } = useCtx();
   const pad = space(atWidth(resolveValue(shell?.layout.padding, state), width)) ?? '0px';
   const root = useRoot(node, p, { style: { gridArea: 'm', minHeight: 0, minWidth: 0, overflow: 'auto', padding: pad } });
-  return <main {...root}>{children}</main>;
+  return <JuiceShell.Main {...root}>{children}</JuiceShell.Main>;
 }
 
 function ShellFooter({ node, p, children }: NodeProps) {
@@ -419,9 +414,9 @@ function Burger({ node, p, disabled }: NodeProps) {
 
   const root = useRoot(node, p, { disabled, style: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 34, height: 34, flexShrink: 0 } });
   return (
-    <button {...root} type="button" aria-label={str(p['aria-label'], i18n.stage.navigation)} aria-expanded={p.opened === true}>
+    <IconButton {...root} variant="ghost" size="xs" disabled={disabled} label={str(p['aria-label'], i18n.stage.navigation)} aria-expanded={p.opened === true}>
       <BurgerIcon opened={p.opened === true} size={p.size === 'sm' ? 16 : p.size === 'lg' ? 22 : 18} />
-    </button>
+    </IconButton>
   );
 }
 
@@ -429,7 +424,6 @@ function Burger({ node, p, disabled }: NodeProps) {
 
 const BADGE_H: Record<string, number> = { xs: 16, sm: 18, md: 20, lg: 26, xl: 32 };
 function Badge({ node, p, children }: NodeProps) {
-  const mode = useStroke();
   const variant = str(p.variant, 'filled');
   const base = color(p.color) ?? INK;
   const t =
@@ -441,17 +435,16 @@ function Badge({ node, p, children }: NodeProps) {
     : { stroke: base, fill: base, text: onFill(base) };
   const h = BADGE_H[str(p.size, 'md')] ?? 20;
   const root = useRoot(node, p, {
-    className: 'jbox',
-    style: { display: 'inline-flex', alignItems: 'center', gap: 4, height: h + 4, padding: '0 10px', borderRadius: 999, fontSize: Math.max(11, h - 7), color: t.text, ...(mode === 'clean' ? boxStyle(t.stroke, t.fill) : {}), whiteSpace: 'nowrap', width: p.fullWidth ? '100%' : 'fit-content', justifyContent: 'center' },
+    style: { height: h + 4, fontSize: Math.max(11, h - 7), color: t.text, background: t.fill ?? 'transparent',
+      width: p.fullWidth ? '100%' : 'fit-content', justifyContent: 'center' },
   });
   return (
-    <span {...root}>
-      <Rough seedKey={node.id} shape="ellipse" stroke={t.stroke} fill={t.fill} fillStyle="solid" strokeWidth={1} inset={1} />
+    <JuiceBadge {...root} variant={variant === 'outline' ? 'outline' : 'soft'}>
       {variant === 'dot' ? <span style={{ width: 6, height: 6, borderRadius: 3, background: base }} /> : null}
       <span className="jtrunc" data-jtext="">
         {children}
       </span>
-    </span>
+    </JuiceBadge>
   );
 }
 
@@ -467,13 +460,10 @@ function Avatar({ node, p, children }: NodeProps) {
   const size = typeof p.size === 'number' ? p.size : (AVATAR[str(p.size, 'md')] ?? 38);
   const c = color(p.color) ?? INK2;
   const name = str(p.name ?? p.alt) || textOf(node, state);
-  const root = useRoot(node, p, { className: 'jbox', style: { width: size, height: size, borderRadius: 999, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: Math.max(10, size * 0.4), color: c, background: light(c), flexShrink: 0, fontWeight: 600 } });
-  return (
-    <span {...root} data-jround="">
-      <Rough seedKey={node.id} shape="ellipse" stroke={c} strokeWidth={1.1} />
-      <span>{p.name || p.alt || !children ? initials(name) : children}</span>
-    </span>
-  );
+  const root = useRoot(node, p, { style: { color: c, background: light(c), flexShrink: 0, fontWeight: 600 } });
+  return <JuiceAvatar.Root {...root} size={size} data-jround="">
+    {p.name || p.alt || !children ? initials(name) : children}
+  </JuiceAvatar.Root>;
 }
 
 /** 内嵌的图片（asset() 生成的 data:image/… URI）才真正画出来；网址、路径不去加载（编译期会提示），仍画占位。 */
@@ -569,13 +559,8 @@ function TimelineItem({ node, p, children }: NodeProps) {
 
 const cellPad = '8px 12px';
 function TableShell({ node, p, children }: NodeProps & { children: ReactNode }) {
-  const root = useRoot(node, p, { className: 'jbox [.jstage[data-stroke=clean]_&]:rounded-md', style: { width: '100%', background: SURFACE, overflowX: 'auto' } });
-  return (
-    <div {...root} data-soft="">
-      <Rough seedKey={node.id} stroke={INK2} strokeWidth={1.1} />
-      {children}
-    </div>
-  );
+  const root = useRoot(node, p, { style: { width: '100%', overflowX: 'auto' } });
+  return <Surface {...root} variant="flat" padding="none">{children}</Surface>;
 }
 
 function Table({ node, p, children }: NodeProps) {
@@ -583,37 +568,37 @@ function Table({ node, p, children }: NodeProps) {
   const striped = p.striped === true;
   return (
     <TableShell node={node} p={p} disabled={false}>
-      <table className={cn('jtable w-full border-collapse text-[14px]', striped && 'jtable-striped')}>
+      <JuiceTable.Root className={cn('jtable w-full border-collapse text-[14px]', striped && 'jtable-striped')}>
         {data ? (
           <>
-            {data.caption ? <caption style={{ captionSide: 'bottom', color: DIMMED, fontSize: 13, padding: 6 }}>{str(data.caption)}</caption> : null}
+            {data.caption ? <JuiceTable.Caption style={{ captionSide: 'bottom', color: DIMMED, fontSize: 13, padding: 6 }}>{str(data.caption)}</JuiceTable.Caption> : null}
             {Array.isArray(data.head) ? (
-              <thead>
-                <tr>
+              <JuiceTable.Header>
+                <JuiceTable.Row>
                   {data.head.map((h, i) => (
-                    <th key={i}>{str(h)}</th>
+                    <JuiceTable.Head key={i}>{str(h)}</JuiceTable.Head>
                   ))}
-                </tr>
-              </thead>
+                </JuiceTable.Row>
+              </JuiceTable.Header>
             ) : null}
-            <tbody>
+            <JuiceTable.Body>
               {arr(data.body).map((row, i) => (
-                <tr key={i}>
+                <JuiceTable.Row key={i}>
                   {arr(row).map((c, j) => (
-                    <td key={j}>{str(c)}</td>
+                    <JuiceTable.Cell key={j}>{str(c)}</JuiceTable.Cell>
                   ))}
-                </tr>
+                </JuiceTable.Row>
               ))}
-            </tbody>
+            </JuiceTable.Body>
           </>
         ) : (
           children
         )}
-      </table>
+      </JuiceTable.Root>
     </TableShell>
   );
 }
-const tablePart = (Tag: 'thead' | 'tbody' | 'tr' | 'th' | 'td') =>
+const tablePart = (Tag: (typeof JuiceTable)[keyof typeof JuiceTable]) =>
   function TablePart({ node, p, children }: NodeProps) {
     const root = useRoot(node, p);
     return <Tag {...root}>{children}</Tag>;
@@ -661,23 +646,22 @@ function DataTable({ node, p }: NodeProps) {
   const allOn = selectable && rows.length > 0 && rows.every((r) => selected.has(r && typeof r === 'object' ? str(getPath(r, idAccessor)) : str(r)));
   const someOn = selectable && !allOn && selected.size > 0;
   const fetching = p.fetching === true;
-  // 勾选框不用 jbox（手绘描边会把边框交给 Rough），未勾选时也要看得见
+  // Selection is a projection of selectedRecords. No independent local form state.
   const box = (on: boolean, mixed = false) => (
-    <span aria-hidden className="inline-flex items-center justify-center" style={{ width: 16, height: 16, borderRadius: 3, border: `1.5px solid ${on || mixed ? INK : INK2}`, background: on || mixed ? INK : SURFACE, color: BG, fontSize: 11, lineHeight: 1, boxSizing: 'border-box' }} data-jcheck={on ? 'on' : mixed ? 'mixed' : 'off'}>
-      {on ? '✓' : mixed ? '−' : ''}
-    </span>
+    <JuiceCheckbox aria-hidden tabIndex={-1} checked={on} indeterminate={mixed} style={{ pointerEvents: 'none' }}
+      data-jcheck={on ? 'on' : mixed ? 'mixed' : 'off'} />
   );
   const cell = (c: DtColumn, r: unknown) => {
     const v = r && typeof r === 'object' ? str(getPath(r, c.accessor)) : str(r);
     if (c.badge && v) {
       const tone = c.badge === true ? undefined : color(c.badge[v]);
       const base = tone ?? INK2;
-      return <span style={{ display: 'inline-flex', alignItems: 'center', height: 22, padding: '0 9px', borderRadius: 999, fontSize: 12, color: base, background: light(base), whiteSpace: 'nowrap' }} data-jbadge={v}>{v}</span>;
+      return <JuiceBadge style={{ color: base, background: light(base) }} data-jbadge={v}>{v}</JuiceBadge>;
     }
     if (c.avatar && v)
       return (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          <span aria-hidden style={{ width: 26, height: 26, borderRadius: 999, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, color: INK2, background: light(INK2), flexShrink: 0 }}>{initials(v)}</span>
+          <JuiceAvatar.Root size={26} aria-hidden style={{ color: INK2, background: light(INK2) }}>{initials(v)}</JuiceAvatar.Root>
           <span>{v}</span>
         </span>
       );
@@ -686,45 +670,45 @@ function DataTable({ node, p }: NodeProps) {
   return (
     <TableShell node={node} p={p} disabled={false}>
       <div style={{ position: 'relative' }} data-jfetching={fetching ? '' : undefined}>
-        <table className={cn('jtable w-full border-collapse text-[14px]', p.striped === true && 'jtable-striped')}>
-          <thead>
-            <tr>
-              {selectable ? <th style={{ width: 36 }}>{box(allOn, someOn)}</th> : null}
+        <JuiceTable.Root className={cn('jtable w-full border-collapse text-[14px]', p.striped === true && 'jtable-striped')}>
+          <JuiceTable.Header>
+            <JuiceTable.Row>
+              {selectable ? <JuiceTable.Head style={{ width: 36 }}>{box(allOn, someOn)}</JuiceTable.Head> : null}
               {cols.map((c) => {
                 const sorted = sortCol === c.accessor;
                 return (
-                  <th key={c.accessor} style={{ textAlign: c.align, width: c.width }} aria-sort={sorted ? (sortDir === 'desc' ? 'descending' : 'ascending') : undefined} data-jsort={sorted ? sortDir : undefined}>
+                  <JuiceTable.Head key={c.accessor} style={{ textAlign: c.align, width: c.width }} aria-sort={sorted ? (sortDir === 'desc' ? 'descending' : 'ascending') : undefined} data-jsort={sorted ? sortDir : undefined}>
                     {c.title}
                     {sorted ? <span aria-hidden style={{ marginLeft: 4 }}>{sortDir === 'desc' ? '▼' : '▲'}</span> : c.sortable ? <span aria-hidden style={{ marginLeft: 4, color: SOFT }}>⇅</span> : null}
-                  </th>
+                  </JuiceTable.Head>
                 );
               })}
-            </tr>
-          </thead>
-          <tbody>
+            </JuiceTable.Row>
+          </JuiceTable.Header>
+          <JuiceTable.Body>
             {rows.length === 0 ? (
-              <tr>
-                <td colSpan={Math.max(cols.length + (selectable ? 1 : 0), 1)} style={{ padding: '18px 12px', textAlign: 'center', color: DIMMED }} data-jempty="">
+              <JuiceTable.Row>
+                <JuiceTable.Cell colSpan={Math.max(cols.length + (selectable ? 1 : 0), 1)} style={{ padding: '18px 12px', textAlign: 'center', color: DIMMED }} data-jempty="">
                   {str(p.noRecordsText ?? p.empty, i18n.stage.noRecords)}
-                </td>
-              </tr>
+                </JuiceTable.Cell>
+              </JuiceTable.Row>
             ) : (
               rows.map((r, i) => {
                 const on = selectable && selected.has(r && typeof r === 'object' ? str(getPath(r, idAccessor)) : str(r));
                 return (
-                  <tr key={i} data-jrow-index={i} data-jselected-row={on ? '' : undefined} aria-selected={selectable ? on : undefined}>
-                    {selectable ? <td>{box(on)}</td> : null}
+                  <JuiceTable.Row key={i} data-jrow-index={i} data-jselected-row={on ? '' : undefined} aria-selected={selectable ? on : undefined}>
+                    {selectable ? <JuiceTable.Cell>{box(on)}</JuiceTable.Cell> : null}
                     {cols.map((c) => (
-                      <td key={c.accessor} style={{ textAlign: c.align }}>
+                      <JuiceTable.Cell key={c.accessor} style={{ textAlign: c.align }}>
                         {cell(c, r)}
-                      </td>
+                      </JuiceTable.Cell>
                     ))}
-                  </tr>
+                  </JuiceTable.Row>
                 );
               })
             )}
-          </tbody>
-        </table>
+          </JuiceTable.Body>
+        </JuiceTable.Root>
         {fetching ? (
           <div style={{ position: 'absolute', inset: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'color-mix(in srgb, var(--jp-surface) 65%, transparent)' }} role="status">
             <Spinner size={24} c={INK} />
@@ -740,13 +724,10 @@ function DataTable({ node, p }: NodeProps) {
 function Accordion({ node, p, children }: NodeProps) {
   const v = useInputValue(node, p);
   const open = new Set<string>(Array.isArray(v) ? v.map(String) : v !== undefined && v !== null && v !== '' ? [str(v)] : []);
-  const root = useRoot(node, p, { className: 'jbox [.jstage[data-stroke=clean]_&]:rounded-md', style: { display: 'flex', flexDirection: 'column', background: SURFACE } });
+  const root = useRoot(node, p, { style: { display: 'flex', flexDirection: 'column', background: SURFACE } });
   return (
     <AccordionContext.Provider value={{ owner: node.id, open }}>
-      <div {...root} data-soft="">
-        <Rough seedKey={node.id} stroke={SOFT} />
-        {children}
-      </div>
+      <Surface {...root} padding="none" variant="flat">{children}</Surface>
     </AccordionContext.Provider>
   );
 }
@@ -766,14 +747,14 @@ function AccordionControl({ node, p, disabled, children }: NodeProps) {
   const ctx = useCtx();
   const root = useRoot(node, p, { disabled, style: { display: 'flex', alignItems: 'center', width: '100%', padding: '10px 14px', gap: 8, fontWeight: 500, textAlign: 'left', color: disabled ? DIMMED : undefined } });
   return (
-    <button {...root} type="button" aria-expanded={!!item?.open} onClick={ctx.interactive ? e => { e.stopPropagation(); if (!disabled && owner && item) ctx.act?.(node.id, {type:'click'}, {type:'select',target:owner.owner,value:item.value}); } : undefined}>
+    <JuiceButton variant="ghost" {...root} type="button" aria-expanded={!!item?.open} onClick={ctx.interactive ? e => { e.stopPropagation(); if (!disabled && owner && item) ctx.act?.(node.id, {type:'click'}, {type:'select',target:owner.owner,value:item.value}); } : undefined}>
       <span className="jtrunc" style={{ flex: 1 }} data-jtext="">
         {children}
       </span>
       <span aria-hidden style={{ transform: item?.open ? 'rotate(180deg)' : undefined, color: DIMMED }}>
         ▾
       </span>
-    </button>
+    </JuiceButton>
   );
 }
 function AccordionPanel({ node, p, children }: NodeProps) {
@@ -786,32 +767,18 @@ function AccordionPanel({ node, p, children }: NodeProps) {
 // ============ Alert / Notification / Loader / Progress ============
 
 function Alert({ node, p, children }: NodeProps) {
-  const mode = useStroke();
   const c = color(p.color) ?? INFO;
-  const variant = str(p.variant, 'light');
-  const filled = variant === 'filled';
-  const danger = p.color === 'red';
+  const filled = p.variant === 'filled';
   const root = useRoot(node, p, {
-    className: 'jbox [.jstage[data-stroke=clean]_&]:rounded-md',
-    style: { display: 'flex', alignItems: 'flex-start', gap: 10, width: '100%', padding: '12px 16px', background: filled ? c : variant === 'outline' || variant === 'white' ? SURFACE : light(c), color: filled ? onFill(c) : INK, ...(mode === 'clean' ? { borderColor: c } : {}) },
+    style: { width: '100%', background: filled ? c : p.variant === 'outline' || p.variant === 'white' ? SURFACE : light(c),
+      color: filled ? onFill(c) : INK, whiteSpace: 'pre-line' },
   });
-  return (
-    <div {...root} role={danger ? 'alert' : 'status'}>
-      <Rough seedKey={node.id} stroke={c} fill={filled ? c : undefined} fillStyle="solid" />
-      <span aria-hidden style={{ width: 20, height: 20, borderRadius: 10, flexShrink: 0, marginTop: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, background: filled ? '#fff' : c, color: filled ? c : '#fff' }}>
-        {p.icon !== undefined ? str(p.icon) : danger ? '!' : 'i'}
-      </span>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
-        {p.title !== undefined ? <div style={{ fontWeight: 700, color: filled ? onFill(c) : c, lineHeight: 1.4 }}>{str(p.title)}</div> : null}
-        <div style={{ fontSize: 14, lineHeight: 1.5, whiteSpace: 'pre-line' }}>{children}</div>
-      </div>
-      {p.withCloseButton ? (
-        <span aria-hidden style={{ color: DIMMED }}>
-          ×
-        </span>
-      ) : null}
-    </div>
-  );
+  return <JuiceAlert {...root} tone={p.color === 'red' ? 'danger' : 'info'}>
+    {p.icon !== undefined ? <span aria-hidden>{str(p.icon)} </span> : null}
+    {p.title !== undefined ? <div style={{ fontWeight: 700, color: filled ? onFill(c) : c }}>{str(p.title)}</div> : null}
+    {children}
+    {p.withCloseButton ? <span aria-hidden> ×</span> : null}
+  </JuiceAlert>;
 }
 
 /** Notification 的浮动位置（D68）：没写 position 时内联；写了时浮在当前页面（弹窗层）的那个角或那条边上。 */
@@ -825,10 +792,9 @@ function Notification({ node, p, children }: NodeProps) {
   const { dialogLayer, animate } = useCtx();
   const c = color(p.color) ?? INFO;
   const place = notificationPlacement(p.position);
-  const root = useRoot(node, p, { className: 'jbox [.jstage[data-stroke=clean]_&]:rounded-md', style: { display: 'flex', alignItems: 'flex-start', gap: 12, padding: '12px 16px 12px 20px', background: SURFACE, boxShadow: place ? 'var(--jp-shadow)' : '3px 3px 0 rgba(30,30,30,.1)', position: 'relative' } });
+  const root = useRoot(node, p, { style: { display: 'flex', alignItems: 'flex-start', gap: 12, padding: '12px 16px 12px 20px', background: SURFACE, boxShadow: place ? 'var(--jp-shadow)' : '3px 3px 0 rgba(30,30,30,.1)', position: 'relative' } });
   const body = (
-    <div {...root} role="status" data-soft="" data-jfloating={place ? str(p.position) : undefined}>
-      <Rough seedKey={node.id} stroke={SOFT} />
+    <Surface padding="none" {...root} role="status" data-jfloating={place ? str(p.position) : undefined}>
       <span aria-hidden style={{ position: 'absolute', left: 6, top: 10, bottom: 10, width: 4, borderRadius: 2, background: c }} />
       {p.loading ? <Spinner size={18} c={c} /> : p.icon !== undefined ? <span aria-hidden style={{ fontSize: 18, lineHeight: '22px' }}>{str(p.icon)}</span> : null}
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -840,7 +806,7 @@ function Notification({ node, p, children }: NodeProps) {
           ×
         </span>
       )}
-    </div>
+    </Surface>
   );
   if (!place) return body;
   const float = (
@@ -864,14 +830,7 @@ function Spinner({ size = 18, c = INK, kind = 'oval' }: { size?: number; c?: str
         ))}
       </span>
     );
-  return (
-    <motion.span
-      aria-hidden
-      style={{ display: 'inline-block', width: size, height: size, flexShrink: 0, borderRadius: 999, border: `2px solid ${c}`, borderTopColor: 'transparent' }}
-      animate={animate ? { rotate: 360 } : undefined}
-      transition={animate ? { repeat: Infinity, ease: 'linear', duration: 0.9 } : undefined}
-    />
-  );
+  return <JuiceSpinner size={size} style={{ color: c, animation: animate ? undefined : 'none' }} />;
 }
 
 const LOADER: Record<string, number> = { xs: 14, sm: 18, md: 24, lg: 32, xl: 40 };
@@ -891,13 +850,10 @@ function Progress({ node, p }: NodeProps) {
   const v = Math.max(0, Math.min(100, Number(p.value ?? 0) || 0));
   const h = typeof p.size === 'number' ? p.size : (PROGRESS_H[str(p.size, 'md')] ?? 8);
   const c = color(p.color) ?? INK;
-  const root = useRoot(node, p, { className: 'jbox', style: { width: '100%', height: h + 4, background: SUBTLE, borderRadius: 999, overflow: 'hidden' } });
-  return (
-    <div {...root} role="progressbar" aria-valuenow={v} data-soft="">
-      <Rough seedKey={node.id} stroke={SOFT} strokeWidth={1} />
-      <div style={{ width: `${v}%`, height: '100%', background: c, backgroundImage: p.striped ? 'repeating-linear-gradient(45deg, rgba(255,255,255,.25) 0 6px, transparent 6px 12px)' : undefined }} />
-    </div>
-  );
+  const root = useRoot(node, p, { style: { width: '100%', '--juice-signal': c, '--juice-ok': c } as CSSProperties });
+  return <div {...root} data-striped={p.striped || undefined}>
+    <JuiceProgress compact aria-label={nodeLabel(node)} value={v} style={{ height: h }} />
+  </div>;
 }
 
 function RingProgress({ node, p }: NodeProps) {
@@ -932,7 +888,8 @@ function Skeleton({ node, p, children }: NodeProps) {
   if (p.visible === false) return <>{children}</>;
   // D68：加载中轻轻呼吸（截图、导出与 animate=false 时静止）
   const pulse = animate && p.animate !== false;
-  return <motion.div {...root} aria-hidden data-jpulse={pulse ? '' : undefined} animate={pulse ? { opacity: [1, 0.45, 1] } : undefined} transition={pulse ? { repeat: Infinity, duration: 1.4, ease: 'easeInOut' } : undefined} />;
+  return <JuiceSkeleton {...root} data-jpulse={pulse ? '' : undefined}
+    style={{ ...root.style, animation: pulse ? undefined : 'none' }} />;
 }
 
 // ============ Modal / Drawer ============
@@ -962,7 +919,7 @@ function Overlay({ node, p, children }: NodeProps) {
       ? { width: '100%', height: '100%' }
       : { width: sizeOf(p.size, 440), maxWidth: '92%', maxHeight: '90%', ...(p.centered ? {} : { marginTop: '6%' }) };
   const root = useRoot(node, p, {
-    className: cn('jbox relative z-10 flex flex-col bg-[var(--jp-surface)] shadow-[var(--jp-shadow)] [.jstage[data-stroke=clean]_&]:shadow-xl', !drawer && !full && '[.jstage[data-stroke=clean]_&]:rounded-lg'),
+    className: 'relative z-10 flex flex-col',
     style: { ...panelStyle, overflow: 'auto' },
   });
   if (!dialogLayer) return null;
@@ -976,18 +933,17 @@ function Overlay({ node, p, children }: NodeProps) {
         <motion.div data-jbackdrop="" className="absolute inset-0 bg-[rgba(30,30,30,0.38)]" initial={animate ? { opacity: 0 } : false} animate={{ opacity: 1 }} transition={{ duration: 0.18 }} />
       )}
       <motion.div {...root} role="dialog" aria-modal="true" aria-label={title || i18n.stage.modal} initial={animate ? initial : false} animate={{ opacity: 1, x: 0, y: 0, scale: 1 }} transition={{ duration: 0.22 }}>
-        <Rough seedKey={node.id} strokeWidth={1.8} />
+        <Surface padding="none" style={{ minHeight: '100%', borderRadius: drawer || full ? 0 : undefined }}>
         {title || p.withCloseButton !== false ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '16px 20px 8px' }}>
             <div style={{ flex: 1, fontSize: 19, fontWeight: 700, lineHeight: 1.35 }}>{title}</div>
             {p.withCloseButton === false ? null : (
-              <span aria-hidden style={{ color: DIMMED, fontSize: 20, lineHeight: 1 }}>
-                ×
-              </span>
+              <IconButton variant="ghost" size="xs" label={i18n.stage.close}>×</IconButton>
             )}
           </div>
         ) : null}
         <div style={{ padding: '8px 20px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>{children}</div>
+      </Surface>
       </motion.div>
     </div>,
     dialogLayer,
@@ -998,84 +954,52 @@ function Overlay({ node, p, children }: NodeProps) {
 
 const BTN_H: Record<string, number> = { xs: 30, sm: 36, md: 40, lg: 48, xl: 56, 'compact-xs': 22, 'compact-sm': 26, 'compact-md': 30, 'compact-lg': 34, 'compact-xl': 40 };
 
-function buttonTone(variant: string, c: string | undefined) {
-  const base = c ?? INK;
+function juiceVariant(variant: unknown): ButtonVariant {
   switch (variant) {
-    case 'light':
-      return { stroke: light(base), fill: light(base), text: base };
-    case 'outline':
-      return { stroke: base, text: base };
-    case 'subtle':
-    case 'transparent':
-      return { stroke: 'transparent', text: base };
-    case 'white':
-      return { stroke: LINE, fill: SURFACE, text: base };
-    case 'default':
-      return { stroke: LINE_STRONG, fill: SURFACE, text: INK };
-    default:
-      return { stroke: base, fill: base, text: onFill(base) };
+    case 'outline': return 'outline';
+    case 'transparent': case 'subtle': return 'ghost';
+    case 'light': case 'white': case 'default': return 'secondary';
+    default: return 'primary';
+  }
+}
+
+// Only override Juice colors for an explicit author tone. Geometry is part of the
+// recorded composition, including compact sizes and full-width actions.
+function actionTone(p: Record<string, unknown>): CSSProperties {
+  const c = color(p.color);
+  if (p.variant === 'white') return { background: SURFACE, color: c ?? INK };
+  if (!c) return {};
+  switch (juiceVariant(p.variant)) {
+    case 'primary': return { background: c, color: onFill(c) };
+    case 'secondary': return { background: light(c), color: c };
+    case 'outline': return { boxShadow: `inset 0 0 0 1px ${c}`, color: c };
+    default: return { color: c };
   }
 }
 
 function Button({ node, p, disabled, children }: NodeProps) {
-  const mode = useStroke();
-  const variant = str(p.variant, 'filled');
-  const t = buttonTone(variant, color(p.color));
   const h = BTN_H[str(p.size, 'md')] ?? 40;
-  const loading = p.loading === true;
-  const stroke = disabled ? SOFT : t.stroke;
-  const fill = disabled ? (t.fill && t.fill !== SURFACE ? LINE_STRONG : undefined) : t.fill;
-  const text = disabled ? (t.fill && t.fill !== SURFACE ? INK2 : DIMMED) : t.text;
-  const root = useRoot(node, p, {
-    disabled,
-    className: cn('jbox', mode === 'clean' && 'rounded-md', disabled && 'cursor-not-allowed'),
-    style: {
-      display: 'inline-flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 6,
-      height: h,
-      padding: `0 ${Math.round(h * 0.45)}px`,
-      fontSize: h <= 30 ? 13 : 15,
-      fontWeight: 600,
-      color: text,
-      maxWidth: '100%',
-      width: p.fullWidth ? '100%' : undefined,
-      flexShrink: 0,
-      ...(mode === 'clean' ? { ...boxStyle(stroke, fill), ...(disabled ? { borderStyle: 'dashed' } : {}) } : {}),
-    },
-  });
-  return (
-    <button {...root} type="button" data-dashed={disabled ? '' : undefined}>
-      {variant === 'subtle' || variant === 'transparent' ? null : <Rough seedKey={node.id} stroke={stroke} fill={fill} fillStyle={fill ? 'solid' : undefined} dashed={disabled} strokeWidth={1.4} />}
-      {loading ? <Spinner size={16} c={text} /> : null}
-      {p.leftSection !== undefined ? <span aria-hidden>{str(p.leftSection)}</span> : null}
-      <span className="jtrunc" data-jtext="">
-        {children}
-      </span>
-      {p.rightSection !== undefined ? <span aria-hidden>{str(p.rightSection)}</span> : null}
-    </button>
-  );
+  const root = useRoot(node, p, { disabled, style: {
+    minHeight: 0, height: h, padding: `0 ${Math.round(h * 0.45)}px`, fontSize: h <= 30 ? 13 : 15,
+    maxWidth: '100%', width: p.fullWidth ? '100%' : undefined, flexShrink: 0, ...actionTone(p),
+  } });
+  return <JuiceButton {...root} variant={juiceVariant(p.variant)} disabled={disabled} loading={p.loading === true || undefined}
+    leftIcon={p.leftSection !== undefined ? <span aria-hidden>{str(p.leftSection)}</span> : undefined}
+    rightIcon={p.rightSection !== undefined ? <span aria-hidden>{str(p.rightSection)}</span> : undefined}>
+    <span className="jtrunc" data-jtext="">{children}</span>
+  </JuiceButton>;
 }
 
 const ICON_SIZE: Record<string, number> = { xs: 18, sm: 22, md: 28, lg: 34, xl: 44 };
 function ActionIcon({ node, p, disabled, children }: NodeProps) {
-  const mode = useStroke();
-  const t = buttonTone(str(p.variant, 'filled'), color(p.color));
   const size = typeof p.size === 'number' ? p.size : (ICON_SIZE[str(p.size, 'md')] ?? 28);
-  const round = p.radius === 'xl' || p.radius === 999;
-  const fill = disabled ? LINE_STRONG : t.fill;
-  const root = useRoot(node, p, {
-    disabled,
-    className: cn('jbox', disabled && 'cursor-not-allowed'),
-    style: { width: size, height: size, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: disabled ? INK2 : t.text, fontSize: size * 0.5, fontWeight: 700, borderRadius: round ? 999 : (radius(p.radius) ?? 6), ...(mode === 'clean' ? boxStyle(disabled ? SOFT : t.stroke, fill) : {}) },
-  });
-  return (
-    <button {...root} type="button" aria-label={str(p['aria-label'], nodeLabel(node))}>
-      <Rough seedKey={node.id} shape={round ? 'ellipse' : 'rect'} stroke={disabled ? SOFT : t.stroke} fill={fill} fillStyle={fill ? 'solid' : undefined} strokeWidth={1.3} inset={1} />
-      <span data-jtext="">{children}</span>
-    </button>
-  );
+  const root = useRoot(node, p, { disabled, style: {
+    width: size, height: size, minWidth: 0, minHeight: 0, flexShrink: 0, fontSize: size * 0.5,
+    borderRadius: p.radius === 'xl' ? 999 : radius(p.radius), ...actionTone(p),
+  } });
+  return <IconButton {...root} label={str(p['aria-label'], nodeLabel(node))} variant={juiceVariant(p.variant)} disabled={disabled}>
+    <span data-jtext="">{children}</span>
+  </IconButton>;
 }
 
 function CloseButton({ node, p, disabled }: NodeProps) {
@@ -1083,9 +1007,9 @@ function CloseButton({ node, p, disabled }: NodeProps) {
 
   const root = useRoot(node, p, { disabled, style: { width: 28, height: 28, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: DIMMED, fontSize: 20, lineHeight: 1, flexShrink: 0 } });
   return (
-    <button {...root} type="button" aria-label={str(p['aria-label'], i18n.stage.close)}>
+    <IconButton {...root} variant="ghost" size="xs" disabled={disabled} label={str(p['aria-label'], i18n.stage.close)}>
       ×
-    </button>
+    </IconButton>
   );
 }
 
@@ -1097,16 +1021,11 @@ function NavLink({ node, p, disabled, children }: NodeProps) {
   const root = useRoot(node, p, { disabled, style: { display: 'flex', flexDirection: 'column' } });
   return (
     <div {...root} aria-current={active ? 'page' : undefined}>
-      <a
-        role="link"
-        tabIndex={0}
-        className={cn('jbox flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-[15px] [.jstage[data-stroke=clean]_&]:rounded-md', !active && 'hover:bg-black/[0.03]')}
-        style={{ background: active ? light(c === INK ? INK2 : c) : undefined, fontWeight: active ? 650 : 400, color: disabled ? DIMMED : active && c !== INK ? c : undefined }}
-        data-noborder={active ? undefined : ''}
-        data-soft=""
+      <JuiceButton variant="ghost" role="link" disabled={disabled}
+        className="w-full justify-start text-left"
+        style={{ background: active ? light(c === INK ? INK2 : c) : undefined, fontWeight: active ? 650 : 400, color: disabled ? DIMMED : active && c !== INK ? c : INK }}
         data-jcontrol={node.id}
       >
-        {active ? <Rough seedKey={node.id} stroke={SOFT} fill={LINE} fillStyle="solid" strokeWidth={1} /> : null}
         {p.leftSection !== undefined ? <span aria-hidden>{str(p.leftSection)}</span> : null}
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="jtrunc" data-jtext="">
@@ -1115,7 +1034,7 @@ function NavLink({ node, p, disabled, children }: NodeProps) {
           {p.description !== undefined ? <span style={{ fontSize: 12, color: DIMMED }}>{str(p.description)}</span> : null}
         </span>
         {p.rightSection !== undefined ? <span aria-hidden>{str(p.rightSection)}</span> : (node.children ?? []).length ? <span aria-hidden style={{ color: DIMMED }}>{opened ? '▾' : '▸'}</span> : null}
-      </a>
+      </JuiceButton>
       {opened && (node.children ?? []).length ? <div style={{ paddingLeft: 16 }}>{children}</div> : null}
     </div>
   );
@@ -1123,7 +1042,7 @@ function NavLink({ node, p, disabled, children }: NodeProps) {
 
 // ============ 输入 ============
 
-/** Mantine 输入组件的外壳：label（withAsterisk）/ description / 控件 / error。根节点包含全部，控件带 data-jcontrol。 */
+/** Juice 输入组件的外壳：label（withAsterisk）/ description / 控件 / error。根节点包含全部，控件带 data-jcontrol。 */
 function Field({ node, p, disabled, control, inline = false }: { node: SceneNode; p: Record<string, unknown>; disabled: boolean; control: ReactNode; inline?: boolean }) {
   const root = useRoot(node, p, { disabled, style: inline ? { display: 'flex', alignItems: 'flex-start', gap: 10 } : { display: 'flex', flexDirection: 'column', gap: 4, width: '100%' } });
   const ctx = useCtx();
@@ -1164,25 +1083,12 @@ function Field({ node, p, disabled, control, inline = false }: { node: SceneNode
   );
 }
 
-/** 输入框外观：手绘描边 / 线框边框；error 时描红。 */
-function InputBox({ node, p, disabled, children, minH = 40, open }: { node: SceneNode; p: Record<string, unknown>; disabled: boolean; children: ReactNode; minH?: number; open?: boolean }) {
-  const err = typeof p.error === 'string' && p.error !== '';
-  return (
-    <div
-      className="jbox flex w-full items-center gap-2 px-3 [.jstage[data-stroke=clean]_&]:rounded-md"
-      style={{ minHeight: minH, background: disabled ? SUBTLE : SURFACE, ...(err ? { borderColor: DANGER } : {}) }}
-      data-jcontrol={node.id}
-      role={open !== undefined ? 'combobox' : undefined}
-      aria-label={open !== undefined ? nodeLabel(node) : undefined}
-      aria-expanded={open}
-      tabIndex={0}
-    >
-      <Rough seedKey={node.id} stroke={err ? DANGER : disabled ? SOFT : INK} />
-      {p.leftSection !== undefined ? <span aria-hidden style={{ color: DIMMED }}>{str(p.leftSection)}</span> : null}
-      {children}
-      {p.rightSection !== undefined ? <span aria-hidden style={{ color: DIMMED }}>{str(p.rightSection)}</span> : null}
-    </div>
-  );
+function InputBox({ node, p, children }: Pick<NodeProps, 'node' | 'p' | 'children'>) {
+  return <div data-jcontrol={node.id} className="j-input-box flex w-full items-center gap-2" data-invalid={!!p.error || undefined}>
+    {p.leftSection !== undefined ? <span aria-hidden>{str(p.leftSection)}</span> : null}
+    {children}
+    {p.rightSection !== undefined ? <span aria-hidden>{str(p.rightSection)}</span> : null}
+  </div>;
 }
 
 const FIELD_CLASS = 'min-w-0 flex-1 cursor-[inherit] resize-none border-none bg-transparent p-0 text-[15px] text-inherit outline-none placeholder:text-[var(--jp-faint)]';
@@ -1190,7 +1096,7 @@ const FIELD_CLASS = 'min-w-0 flex-1 cursor-[inherit] resize-none border-none bg-
 /** 只读的原生输入框：值来自状态，用户不能直接编辑（输入由步骤驱动）。 */
 function NativeInput({ node, disabled, label, value, placeholder, mask = false }: { node: SceneNode; disabled: boolean; label: string; value: unknown; placeholder: unknown; mask?: boolean }) {
   const ctx = useCtx();
-  return <input readOnly={!ctx.interactive || disabled} tabIndex={ctx.interactive && !disabled ? 0 : -1} onChange={e => ctx.act?.(node.id, {type:'type',value:e.currentTarget.value})} onClick={ctx.interactive ? e => e.stopPropagation() : undefined} aria-label={label} type={mask ? 'password' : 'text'} value={str(value)} placeholder={str(placeholder)} className={cn(FIELD_CLASS, 'h-9')} style={{ font: 'inherit', fontSize: 15 }} />;
+  return <Input readOnly={!ctx.interactive || disabled} tabIndex={ctx.interactive && !disabled ? 0 : -1} onChange={e => ctx.act?.(node.id, {type:'type',value:e.currentTarget.value})} onClick={ctx.interactive ? e => e.stopPropagation() : undefined} aria-label={label} type={mask ? 'password' : 'text'} value={str(value)} placeholder={str(placeholder)} className={cn(FIELD_CLASS, 'h-9 shadow-none')} style={{ font: 'inherit', fontSize: 15 }} />;
 }
 
 function TextInput({ node, p, disabled }: NodeProps) {
@@ -1206,7 +1112,7 @@ function TextInput({ node, p, disabled }: NodeProps) {
       p={p}
       disabled={disabled}
       control={
-        <InputBox node={node} p={p} disabled={disabled}>
+        <InputBox node={node} p={p}>
           <NativeInput node={node} disabled={disabled} label={nodeLabel(node)} value={value} placeholder={p.placeholder} mask={mask} />
           {node.type === 'ui:PasswordInput' ? <span aria-hidden style={{ color: DIMMED, fontSize: 13 }}>👁</span> : null}
           {node.type === 'ui:NumberInput' ? <span aria-hidden style={{ color: DIMMED, fontSize: 10, lineHeight: 1 }}>▴<br />▾</span> : null}
@@ -1227,9 +1133,9 @@ function Textarea({ node, p, disabled }: NodeProps) {
       p={p}
       disabled={disabled}
       control={
-        <InputBox node={node} p={p} disabled={disabled} minH={rows * 22 + 16}>
-          <textarea readOnly={!ctx.interactive || disabled} tabIndex={ctx.interactive && !disabled ? 0 : -1} onChange={e => ctx.act?.(node.id, {type:'type',value:e.currentTarget.value})} onClick={ctx.interactive ? e => e.stopPropagation() : undefined} aria-label={nodeLabel(node)} value={str(v)} placeholder={str(p.placeholder)} rows={rows} className={cn(FIELD_CLASS, 'self-stretch py-2')} style={{ font: 'inherit', fontSize: 15, lineHeight: '22px' }} />
-        </InputBox>
+        <div data-jcontrol={node.id}>
+          <JuiceTextarea aria-invalid={!!p.error} readOnly={!ctx.interactive || disabled} tabIndex={ctx.interactive && !disabled ? 0 : -1} onNativeChange={e => ctx.act?.(node.id, {type:'type',value:e.currentTarget.value})} onClick={ctx.interactive ? e => e.stopPropagation() : undefined} aria-label={nodeLabel(node)} value={str(v)} placeholder={str(p.placeholder)} rows={rows} className={cn(FIELD_CLASS, 'self-stretch py-2')} style={{ font: 'inherit', fontSize: 15, lineHeight: '22px' }} />
+        </div>
       }
     />
   );
@@ -1251,54 +1157,120 @@ function Select({ node, p, disabled }: NodeProps) {
   const pv = preview && preview.nodeId === node.id ? preview.text : null;
   const open = pv !== null || !!ctx.interactive && localOpen;
   const previewChoice = pv !== null ? (choices.find((c) => c.value === pv || c.label === pv)?.value ?? null) : null;
-  return (
-    <Field
-      node={node}
-      p={p}
-      disabled={disabled}
-      control={
-        <div className="relative w-full" onClick={ctx.interactive ? e => { e.stopPropagation(); if (!disabled) { setLocalOpen(v => !v); ctx.act?.(node.id, {type:'click'}); } } : undefined} onKeyDown={ctx.interactive ? e => {
-          if (disabled) return;
-          if (e.key === 'Escape') { e.stopPropagation(); setLocalOpen(false); }
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setLocalOpen(v => !v); }
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); setLocalOpen(true); const index = choices.findIndex(c => c.value === values[0]); const next = choices[(index + (e.key === 'ArrowDown' ? 1 : choices.length - 1) + choices.length) % choices.length]; if (next) ctx.act?.(node.id, {type:'select',value:next.value}); }
-        } : undefined}>
-          <InputBox node={node} p={p} disabled={disabled} open={open}>
-            {multi && values.length ? (
-              <span className="flex min-w-0 flex-1 flex-wrap gap-1 py-1.5">
-                {values.map((x) => (
-                  <span key={x} style={{ background: SUBTLE, borderRadius: 4, padding: '0 6px', fontSize: 13 }}>
-                    {labelOf(x)} ×
-                  </span>
-                ))}
-              </span>
-            ) : (
-              <span className={cn('jtrunc min-w-0 flex-1', values.length ? '' : 'text-[var(--jp-faint)]')} data-jtext="">
-                {values.length ? labelOf(values[0]!) : str(p.placeholder, i18n.stage.selectAnOption)}
-              </span>
-            )}
-            <span aria-hidden style={{ color: DIMMED }}>
-              ▾
+  const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const pendingFocus = useRef<'first' | 'last' | null>(null);
+  useLayoutEffect(() => {
+    if (open && pendingFocus.current) {
+      const options = list.current?.querySelectorAll<HTMLElement>('[role="option"]');
+      options?.[pendingFocus.current === 'first' ? 0 : options.length - 1]?.focus();
+    }
+    pendingFocus.current = null;
+  }, [open]);
+  // Use the stage portal, not the document viewport. The trigger can be inside
+  // a scrolling modal, a scaled camera, or a rotated mobile player.
+  const layer = ctx.dialogLayer;
+  useLayoutEffect(() => {
+    const anchor = trigger.current, panel = list.current;
+    if (!open || !anchor || !panel || !layer) return;
+    const place = () => {
+      const ar = rectOf(anchor), lr = rectOf(layer);
+      const scale = lr.width / layer.offsetWidth || 1;
+      const below = (lr.bottom - ar.bottom) / scale - 6;
+      const above = (ar.top - lr.top) / scale - 6;
+      const up = below < Math.min(280, panel.scrollHeight) && above > below;
+      const width = ar.width / scale;
+      Object.assign(panel.style, {
+        width: width + 'px', left: (ar.left - lr.left) / scale + 'px',
+        top: up ? 'auto' : (ar.bottom - lr.top) / scale + 4 + 'px',
+        bottom: up ? (lr.bottom - ar.top) / scale + 4 + 'px' : 'auto',
+        maxHeight: Math.max(0, Math.min(280, up ? above : below)) + 'px',
+      });
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(anchor);
+    ro.observe(layer);
+    const outside = (e: PointerEvent) => {
+      if (!anchor.contains(e.target as Node) && !panel.contains(e.target as Node)) setLocalOpen(false);
+    };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('scroll', place, true);
+    return () => {
+      ro.disconnect();
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('scroll', place, true);
+    };
+  }, [open, layer, choices.length]);
+
+  const listbox = open && choices.length ? (
+    <div id={listId} ref={list} role="listbox" data-jdropdown="" aria-multiselectable={multi || undefined}
+      className="j-menu-list absolute z-30 flex flex-col overflow-auto bg-[var(--jp-surface)] p-1 shadow-lg">
+      {choices.map(c => {
+        const on = c.value === previewChoice || values.includes(c.value);
+        return <JuiceSelect.Item key={c.value} value={c.value} textValue={c.label} aria-selected={on}
+          data-selected={on || undefined} disabled={disabled} className="shrink-0"
+          onClick={e => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!ctx.interactive || disabled) return;
+            ctx.act?.(node.id, {type:'select', value:c.value});
+            if (!multi) {
+              setLocalOpen(false);
+              trigger.current?.focus({ preventScroll:true });
+            }
+          }}>{multi && on ? '✓ ' : ''}{c.label}</JuiceSelect.Item>;
+      })}
+    </div>
+  ) : null;
+
+  return <Field node={node} p={p} disabled={disabled} control={
+    <JuiceSelect.Root disabled={disabled} value={multi ? '' : previewChoice ?? values[0] ?? ''}
+      open={open} onOpenChange={next => { if (ctx.interactive) setLocalOpen(next); }}>
+      <div className="relative w-full" onKeyDown={ctx.interactive ? e => {
+        if (disabled) return;
+        if (e.key === 'Tab') { setLocalOpen(false); return; }
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          setLocalOpen(false);
+          trigger.current?.focus({ preventScroll:true });
+        }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          e.stopPropagation();
+          const forward = e.key === 'ArrowDown';
+          if (!open) {
+            pendingFocus.current = forward ? 'first' : 'last';
+            setLocalOpen(true);
+            return;
+          }
+          const items = [...(list.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
+          if (!items.length) return;
+          const index = items.findIndex(item => item === document.activeElement);
+          const next = index < 0 ? (forward ? 0 : items.length - 1) : (index + (forward ? 1 : -1) + items.length) % items.length;
+          items[next]?.focus();
+        }
+      } : undefined}>
+        <JuiceSelect.Trigger ref={trigger} aria-label={nodeLabel(node)} aria-controls={open ? listId : undefined}
+          data-jcontrol={node.id} aria-invalid={!!p.error} className="w-full"
+          onClick={ctx.interactive ? e => { e.stopPropagation(); ctx.act?.(node.id, {type:'click'}); } : undefined}>
+          {p.leftSection !== undefined ? <span aria-hidden>{str(p.leftSection)}</span> : null}
+          {multi && values.length ? (
+            <span className="flex min-w-0 flex-1 flex-wrap gap-1">
+              {values.map(x => <JuiceBadge key={x}>{labelOf(x)} ×</JuiceBadge>)}
             </span>
-          </InputBox>
-          {open && choices.length ? (
-            <div className="jbox absolute inset-x-0 top-[calc(100%+4px)] z-30 flex flex-col bg-[var(--jp-surface)] py-1 shadow-[var(--jp-shadow)] [.jstage[data-stroke=clean]_&]:rounded-md" role="listbox" data-jdropdown="">
-              <Rough seedKey={`${node.id}:list`} stroke={INK2} strokeWidth={1.1} />
-              {choices.map((c) => {
-                const on = c.value === previewChoice || values.includes(c.value);
-                return (
-                  <div key={c.value} role="option" tabIndex={ctx.interactive ? 0 : undefined} onClick={ctx.interactive ? e => { e.stopPropagation(); ctx.act?.(node.id, {type:'select',value:c.value}); if (!multi) setLocalOpen(false); } : undefined} onKeyDown={ctx.interactive ? e => { if(e.key==='Enter'||e.key===' '){e.preventDefault(); e.stopPropagation(); ctx.act?.(node.id,{type:'select',value:c.value});if(!multi)setLocalOpen(false);} } : undefined} aria-selected={on} className={cn('px-3 py-1.5 text-[15px]', on && 'bg-[var(--jp-subtle)] font-semibold')}>
-                    {multi && values.includes(c.value) ? '✓ ' : ''}
-                    {c.label}
-                  </div>
-                );
-              })}
-            </div>
-          ) : null}
-        </div>
-      }
-    />
-  );
+          ) : (
+            <span className={cn('jtrunc min-w-0 flex-1', !values.length && 'text-[var(--jp-faint)]')} data-jtext="">
+              {values.length ? labelOf(values[0]!) : str(p.placeholder, i18n.stage.selectAnOption)}
+            </span>
+          )}
+          {p.rightSection !== undefined ? <span aria-hidden>{str(p.rightSection)}</span> : null}
+        </JuiceSelect.Trigger>
+        {listbox && layer ? createPortal(listbox, layer) : listbox}
+      </div>
+    </JuiceSelect.Root>
+  } />;
 }
 
 function SegmentedControl({ node, p, disabled }: NodeProps) {
@@ -1308,100 +1280,62 @@ function SegmentedControl({ node, p, disabled }: NodeProps) {
   const choices = choicesOf(node, state) ?? [];
   const pv = preview && preview.nodeId === node.id ? preview.text : null;
   const cur = pv !== null ? (choices.find((c) => c.value === pv || c.label === pv)?.value ?? null) : v !== undefined && v !== null && v !== '' ? str(v) : (choices[0]?.value ?? null);
-  const root = useRoot(node, p, {
-    disabled,
-    className: 'jbox [.jstage[data-stroke=clean]_&]:rounded-md',
-    style: { display: p.fullWidth ? 'flex' : 'inline-flex', width: p.fullWidth ? '100%' : 'fit-content', padding: 4, gap: 2, background: SUBTLE },
-  });
-  return (
-    <div {...root} role="radiogroup" data-soft="" data-jcontrol={node.id}>
-      <Rough seedKey={node.id} stroke={SOFT} strokeWidth={1} />
-      {choices.map((c) => {
-        const on = c.value === cur;
-        return (
-          <span key={c.value} role="radio" tabIndex={ctx.interactive && !disabled ? 0 : undefined} onClick={ctx.interactive ? e => {e.stopPropagation(); if(!disabled)ctx.act?.(node.id,{type:'click'},{type:'select',target:node.id,value:c.value});} : undefined} onKeyDown={ctx.interactive ? e => {if(e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();if(!disabled)ctx.act?.(node.id,{type:'select',value:c.value});}} : undefined} aria-checked={on} className={cn('relative px-3 py-1 text-[14px] [.jstage[data-stroke=clean]_&]:rounded', on ? 'bg-[var(--jp-surface)] font-semibold shadow-sm' : 'text-[var(--jp-muted)]')} style={{ flex: p.fullWidth ? 1 : undefined, textAlign: 'center' }}>
-            {on ? <Rough seedKey={`${node.id}:${c.value}`} stroke={INK} strokeWidth={1.1} /> : null}
-            <span className="relative">{c.label}</span>
-          </span>
-        );
-      })}
-    </div>
-  );
+  const root = useRoot(node, p, { disabled, style: { width: p.fullWidth ? '100%' : 'fit-content' } });
+  return <JuiceRadioGroup {...root} value={cur ?? ''} disabled={disabled} variant="chip" orientation="horizontal"
+    data-jcontrol={node.id} aria-label={nodeLabel(node)} onClick={e => e.stopPropagation()}
+    onValueChange={value => { if (ctx.interactive) ctx.act?.(node.id, {type:'click'}, {type:'select', target:node.id, value}); }}>
+    {choices.map(c => <JuiceRadioGroup.Item key={c.value} value={c.value} data-jchoice={c.value}
+      style={{ flex: p.fullWidth ? 1 : undefined }}>{c.label}</JuiceRadioGroup.Item>)}
+  </JuiceRadioGroup>;
 }
 
-function Checkbox({ node, p, disabled }: NodeProps) {
+function ToggleField({ node, p, disabled }: NodeProps) {
   const checked = useInputValue(node, p) === true;
-  return (
-    <Field
-      node={node}
-      p={p}
-      disabled={disabled}
-      inline
-      control={
-        <span className="jbox inline-flex shrink-0 items-center justify-center rounded-[3px]" style={{ width: 20, height: 20, marginTop: 1, background: checked ? INK : SURFACE, color: BG, fontSize: 13, lineHeight: 1 }} data-jcontrol={node.id} role="checkbox" aria-label={nodeLabel(node)} aria-checked={checked} tabIndex={0}>
-          <Rough seedKey={node.id} inset={1} stroke={disabled ? SOFT : INK} fill={checked ? INK : undefined} fillStyle="solid" />
-          {checked ? <span>✓</span> : null}
-        </span>
-      }
-    />
-  );
-}
-
-function Switch({ node, p, disabled }: NodeProps) {
-  const on = useInputValue(node, p) === true;
-  const ctx = useCtx();
-  const scripted = useRef({ value: on, changedLocally: false });
-  const changedLocally = !!ctx.playground && on !== scripted.current.value;
-  const instant = changedLocally || scripted.current.changedLocally;
-  if (!ctx.playground) scripted.current = { value: on, changedLocally: false };
-  else if (changedLocally) scripted.current.changedLocally = true;
-  const c = color(p.color) ?? INK;
-  return (
-    <Field
-      node={node}
-      p={p}
-      disabled={disabled}
-      inline
-      control={
-        <span className="relative inline-flex shrink-0 items-center rounded-full" style={{ width: 38, height: 22, background: on ? c : LINE, transition: instant ? 'none' : 'background .2s', marginTop: 1 }} data-jcontrol={node.id} role="switch" aria-label={nodeLabel(node)} aria-checked={on} tabIndex={0}>
-          <span style={{ position: 'absolute', left: on ? 18 : 2, width: 18, height: 18, borderRadius: 9, background: SURFACE, boxShadow: '0 1px 2px rgba(0,0,0,.25)', transition: instant ? 'none' : 'left .2s' }} />
-        </span>
-      }
-    />
-  );
+  const Toggle = node.type === 'ui:Switch' ? JuiceSwitch : JuiceCheckbox;
+  // Field routes label, key and button activations through a single controller action.
+  return <Field node={node} p={p} disabled={disabled} inline control={
+    <Toggle checked={checked} disabled={disabled} aria-label={nodeLabel(node)} data-jcontrol={node.id}
+      style={{ flexShrink: 0, background: checked ? color(p.color) : undefined }} />
+  } />;
 }
 
 function RadioGroup({ node, p, disabled, children }: NodeProps) {
+  const host = useCtx();
   const v = useInputValue(node, p);
-  const label = p.label !== undefined ? str(p.label) : '';
+  const label = str(p.label);
   const root = useRoot(node, p, { disabled, style: { display: 'flex', flexDirection: 'column', gap: 8 } });
-  return (
-    <ValueContext.Provider value={{ owner: node.id, value: v === undefined || v === null ? null : str(v), disabled }}>
-      <div {...root} role="radiogroup">
-        {label ? <span style={{ fontSize: 14, fontWeight: 500 }}>{label}</span> : null}
-        {p.description !== undefined ? <span style={{ fontSize: 12, color: DIMMED, marginTop: -4 }}>{str(p.description)}</span> : null}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }} data-jcontrol={node.id}>
-          {children}
-        </div>
-      </div>
-    </ValueContext.Provider>
-  );
+  return <ValueContext.Provider value={{ owner: node.id, value: v == null ? null : str(v), disabled }}>
+    <div {...root}>
+      {label ? <span style={{ fontSize: 14, fontWeight: 500 }}>{label}</span> : null}
+      {p.description !== undefined ? <span style={{ fontSize: 12, color: DIMMED }}>{str(p.description)}</span> : null}
+      <JuiceRadioGroup value={str(v)} disabled={disabled} data-jcontrol={node.id} aria-label={label || nodeLabel(node)}
+        onValueChange={value => { if (host.interactive) host.act?.(node.id, {type:'select', value}); }}>
+        {children}
+      </JuiceRadioGroup>
+    </div>
+  </ValueContext.Provider>;
 }
+
 function Radio({ node, p, disabled }: NodeProps) {
   const host = useCtx();
-  const ctx = useContext(ValueContext);
+  const group = useContext(ValueContext);
   const standalone = useInputValue(node, p) === true;
-  const on = ctx ? ctx.value !== null && ctx.value === str(p.value) : standalone;
-  const root = useRoot(node, p, { style: { display: 'inline-flex', alignItems: 'center', gap: 8 } });
-  return (
-    <span {...root} role="radio" tabIndex={host.interactive ? 0 : undefined} onClick={host.interactive ? e => {e.stopPropagation(); if(!disabled && !ctx?.disabled)host.act?.(node.id,{type:'click'}, ctx ? {type:'select',target:ctx.owner,value:str(p.value)} : {type:'toggle',target:node.id,value:!on});} : undefined} onKeyDown={host.interactive ? e => {if(e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();e.currentTarget.click();}} : undefined} aria-checked={on}>
-      <span className="jbox inline-flex shrink-0 items-center justify-center rounded-full" style={{ width: 20, height: 20 }}>
-        <Rough seedKey={node.id} shape="ellipse" inset={1} />
-        {on ? <span style={{ width: 9, height: 9, borderRadius: 5, background: INK }} /> : null}
-      </span>
-      {p.label !== undefined ? <span style={{ fontSize: 14 }}>{str(p.label)}</span> : null}
-    </span>
-  );
+  const checked = group ? group.value === str(p.value) : standalone;
+  const card = node.type === 'ui:Radio.Card';
+  const root = useRoot(node, p, { disabled: disabled || group?.disabled });
+  const item = <JuiceRadioGroup.Item {...root} value={group ? str(p.value) : node.id}
+    variant={card ? 'card' : 'default'} disabled={disabled} data-jchecked={checked ? '' : undefined} data-jchoice={group ? str(p.value) : undefined}
+    onClick={e => {
+      e.stopPropagation();
+      e.preventDefault();
+      if (host.interactive && !disabled && !group?.disabled) host.act?.(node.id, {type:'click'}, group
+        ? {type:'select', target:group.owner, value:str(p.value)} : {type:'toggle', target:node.id, value:!checked});
+    }}>
+    {p.leftSection !== undefined ? <span aria-hidden>{str(p.leftSection)} </span> : null}
+    {str(p.label)}
+    {p.description !== undefined ? <span style={{ display:'block', fontSize:13, color:DIMMED }}>{str(p.description)}</span> : null}
+  </JuiceRadioGroup.Item>;
+  return group ? item : <JuiceRadioGroup value={checked ? node.id : ''}>{item}</JuiceRadioGroup>;
 }
 
 // ============ Tabs / Breadcrumbs / Pagination / Stepper ============
@@ -1422,14 +1356,14 @@ function Compare({ node, p, disabled, children }: NodeProps) {
         style={stacked ? { display: 'inline-flex', maxWidth: '100%', padding: 3, borderRadius: 6, background: SUBTLE } : { display: 'grid', gridTemplateColumns: columns, gap: 16 }}>
         {choices.map(choice => {
           const active = choice.value === current?.value;
-          return <button key={choice.value} type="button" aria-pressed={active} data-jchoice={choice.value} disabled={disabled}
+          return <JuiceButton variant="ghost" key={choice.value} type="button" aria-pressed={active} data-jchoice={choice.value} disabled={disabled}
             tabIndex={host.interactive ? undefined : -1}
             onClick={host.interactive ? event => { event.stopPropagation(); host.act?.(node.id, { type: 'select', value: choice.value }); } : undefined}
             style={{ padding: '5px 10px', minWidth: 0, border: 0, borderRadius: stacked ? 4 : 0, textAlign: stacked ? 'center' : 'start',
               background: stacked && active ? SURFACE : 'transparent', color: active ? INK : DIMMED,
               boxShadow: !stacked && active ? `inset 0 -2px ${ACCENT}` : undefined, fontWeight: active ? 650 : 500 }}>
             {choice.label}
-          </button>;
+          </JuiceButton>;
         })}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: stacked ? 'minmax(0, 1fr)' : columns, gap: stacked ? 0 : 16, marginTop: 10 }}>
@@ -1463,9 +1397,10 @@ function Tabs({ node, p, disabled, children }: NodeProps) {
   );
 }
 function TabsList({ node, p, children }: NodeProps) {
+  const tabs = useContext(ValueContext);
   const root = useRoot(node, p, { className: p.grow ? 'jgrow' : undefined, style: { display: 'flex', gap: 2, borderBottom: `2px solid ${LINE}`, justifyContent: p.grow ? 'stretch' : flexVal(p.justify, 'flex-start') } });
   return (
-    <div {...root} role="tablist">
+    <div {...root} role="tablist" data-jcontrol={tabs?.owner}>
       {children}
     </div>
   );
@@ -1477,7 +1412,7 @@ function TabsTab({ node, p, disabled, children }: NodeProps) {
   const active = ctx?.value !== null && ctx?.value === str(p.value);
   const root = useRoot(node, p, { disabled: dis, style: { position: 'relative', padding: '8px 14px', marginBottom: -2, fontSize: 14, borderBottom: `2px solid ${active ? INK : 'transparent'}`, fontWeight: active ? 650 : 400, color: dis ? SOFT : active ? INK : DIMMED, display: 'inline-flex', gap: 6, alignItems: 'center' } });
   return (
-    <button {...root} type="button" role="tab" aria-selected={active} onClick={host.interactive ? e => { e.stopPropagation(); if (!dis && ctx) host.act?.(node.id, {type:'click'}, {type:'select',target:ctx.owner,value:str(p.value)}); } : undefined}>
+    <JuiceButton variant="ghost" {...root} type="button" role="tab" aria-selected={active} data-jchoice={str(p.value)} onClick={host.interactive ? e => { e.stopPropagation(); if (!dis && ctx) host.act?.(node.id, {type:'click'}, {type:'select',target:ctx.owner,value:str(p.value)}); } : undefined}>
       {p.leftSection !== undefined ? <span aria-hidden>{str(p.leftSection)}</span> : null}
       <span className="jtrunc" data-jtext="">
         {children}
@@ -1485,7 +1420,7 @@ function TabsTab({ node, p, disabled, children }: NodeProps) {
       {p.rightSection !== undefined && p.rightSection !== null && p.rightSection !== '' ? (
         <span style={{ minWidth: 18, height: 18, padding: '0 6px', borderRadius: 999, background: active ? INK : SUBTLE, color: active ? BG : DIMMED, fontSize: 11, lineHeight: '18px', textAlign: 'center', fontWeight: 600 }}>{str(p.rightSection)}</span>
       ) : null}
-    </button>
+    </JuiceButton>
   );
 }
 function TabsPanel({ node, p, children }: NodeProps) {
@@ -1524,23 +1459,13 @@ function Breadcrumbs({ node, p, children }: NodeProps) {
 function Pagination({ node, p, disabled }: NodeProps) {
   const total = Math.max(1, Number(p.total ?? 1) || 1);
   const v = Number(useInputValue(node, p) ?? 1) || 1;
-  const pages: (number | '…')[] = [];
-  for (let i = 1; i <= total; i++) if (i === 1 || i === total || Math.abs(i - v) <= 1) pages.push(i);
-    else if (pages[pages.length - 1] !== '…') pages.push('…');
-  const cell = (label: string, on = false, key?: string | number) => (
-    <span key={key ?? label} className="jbox inline-flex items-center justify-center [.jstage[data-stroke=clean]_&]:rounded" style={{ minWidth: 32, height: 32, padding: '0 6px', fontSize: 14, background: on ? INK : SURFACE, color: on ? BG : INK }} data-soft={on ? undefined : ''}>
-      <Rough seedKey={`${node.id}:${key ?? label}`} stroke={on ? INK : SOFT} fill={on ? INK : undefined} fillStyle="solid" strokeWidth={1} />
-      <span>{label}</span>
-    </span>
-  );
-  const root = useRoot(node, p, { disabled, style: { display: 'inline-flex', gap: 6, alignItems: 'center' } });
-  return (
-    <div {...root} role="navigation" data-jcontrol={node.id}>
-      {cell('‹', false, 'prev')}
-      {pages.map((x, i) => (x === '…' ? <span key={`e${i}`}>…</span> : cell(String(x), x === v, x)))}
-      {cell('›', false, 'next')}
-    </div>
-  );
+  const host = useCtx();
+  const root = useRoot(node, p, { disabled });
+  return <div {...root} data-jcontrol={node.id} inert={disabled} onClick={e => e.stopPropagation()}>
+    <JuicePagination page={v} pageCount={total} onChange={page => {
+      if (host.interactive && !disabled) host.act?.(node.id, {type:'select', value:String(page)});
+    }} />
+  </div>;
 }
 
 function Stepper({ node, p, children }: NodeProps) {
@@ -1676,15 +1601,14 @@ function DataCard({ node, p }: NodeProps) {
   const { t: i18n } = useI18n();
   const { changed = [] } = useCtx();
   const rows = dataRows(p.value, p.fields, node.props?.value, changed);
-  const root = useRoot(node, p, { className: 'jbox', style: { background: SURFACE, padding: 20, minWidth: 0, width: '100%' } });
-  return <section {...root}>
-    <Rough seedKey={node.id} />
+  const root = useRoot(node, p, { style: { gap: 0, padding: 20, minWidth: 0, width: '100%' } });
+  return <JuiceCard as="section" padding="none" variant="flat" {...root}>
     <div style={{ fontWeight: 600, fontSize: 20, marginBottom: 14 }}>{str(p.title, i18n.stage.dataRecords)}</div>
-    {rows.length ? <dl style={{ margin: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>{rows.map((row, i) => <div key={`${row.key}:${i}`} data-changed={row.change ? '' : undefined} style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 12, padding: '10px 12px', background: row.change ? 'color-mix(in srgb, var(--jp-accent) 15%, var(--jp-surface))' : undefined, borderLeft: row.change ? `3px solid ${ACCENT}` : '3px solid transparent' }}>
+    {rows.length ? <KeyValueList style={{ margin: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>{rows.map((row, i) => <div key={`${row.key}:${i}`} data-changed={row.change ? '' : undefined} style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 12, padding: '10px 12px', background: row.change ? 'color-mix(in srgb, var(--jp-accent) 15%, var(--jp-surface))' : undefined, borderLeft: row.change ? `3px solid ${ACCENT}` : '3px solid transparent' }}>
       <dt style={{ color: DIMMED, minWidth: 80 }}>{row.label}</dt>
       <dd style={{ margin: 0, overflowWrap: 'anywhere', flex: 1 }}>{displayData(row.value)}{row.change ? <div style={{ color: INK2, fontSize: 13, marginTop: 4 }}><span>{displayData(row.change.before)}</span> → <span>{displayData(row.change.after)}</span></div> : null}</dd>
-    </div>)}</dl> : <div style={{ color: DIMMED }}>{i18n.stage.noData}</div>}
-  </section>;
+    </div>)}</KeyValueList> : <div style={{ color: DIMMED }}>{i18n.stage.noData}</div>}
+  </JuiceCard>;
 }
 
 function StateFlow({ node, p }: NodeProps) {
@@ -1698,10 +1622,9 @@ function StateFlow({ node, p }: NodeProps) {
     <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
       {items.map((item, i) => <li key={`${item.value}:${i}`} aria-current={item.state === 'current' ? 'step' : undefined} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
         {i ? <span aria-hidden style={{ color: DIMMED }}>→</span> : null}
-        <span className="jbox" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', padding: '8px 14px', color: item.state === 'todo' ? DIMMED : INK, background: item.state === 'current' ? 'color-mix(in srgb, var(--jp-accent) 20%, var(--jp-surface))' : SURFACE, fontWeight: item.state === 'current' ? 600 : 400 }}>
-          <Rough seedKey={`${node.id}:${i}`} stroke={item.state === 'current' ? ACCENT : item.state === 'done' ? OK : LINE} />
+        <JuiceBadge style={{ display: 'inline-flex', height: 'auto', fontSize: 'inherit', gap: 6, alignItems: 'center', padding: '8px 14px', color: item.state === 'todo' ? DIMMED : INK, background: item.state === 'current' ? 'color-mix(in srgb, var(--jp-accent) 20%, var(--jp-surface))' : SURFACE, fontWeight: item.state === 'current' ? 600 : 400 }}>
           {item.state === 'done' ? <span aria-label={i18n.stage.done} style={{ color: OK }}>✓</span> : null}{item.label}
-        </span>
+        </JuiceBadge>
       </li>)}
     </ol>
     {change ? <div data-state-change="" style={{ color: INK2, fontSize: 14 }}>{i18n.stage.stateChange(label(change.before), label(change.after))}</div> : null}
@@ -1752,14 +1675,14 @@ function ArtifactRef({ node, p, disabled }: NodeProps) {
   const kind = str(p.kind, 'doc');
   const root = useRoot(node, p, { disabled, className: cn('jbox', mode === 'clean' && 'rounded-lg'), style: { display: 'flex', alignItems: 'center', gap: 12, width: '100%', maxWidth: 360, padding: '10px 14px', background: SURFACE, textAlign: 'left' } });
   return (
-    <button {...root} type="button" data-jcontrol={node.id}>
+    <JuiceButton variant="ghost" {...root} type="button" data-jcontrol={node.id}>
       <Rough seedKey={node.id} />
       <span aria-hidden style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 34, height: 34, flexShrink: 0, borderRadius: 8, background: SUBTLE, fontFamily: MONO, fontSize: 13, color: INK2 }}>{ARTIFACT_ICON[kind] ?? ARTIFACT_ICON.doc}</span>
       <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
         <span className="jtrunc" style={{ fontWeight: 600, color: INK }}>{str(p.title, i18n.stage.artifact)}</span>
         <span style={{ fontSize: 12, color: DIMMED }}>{i18n.stage.artifactSummary(ARTIFACT_KIND(i18n)[kind] ?? i18n.stage.document, p.status === 'generating')}</span>
       </span>
-    </button>
+    </JuiceButton>
   );
 }
 
@@ -1767,13 +1690,11 @@ function PromptInput({ node, p, disabled }: NodeProps) {
   const { t: i18n } = useI18n();
   const ctx = useCtx();
   const v = useInputValue(node, p);
-  const has = v !== undefined && v !== null && v !== '';
-  const root = useRoot(node, p, { disabled, className: 'jbox [.jstage[data-stroke=clean]_&]:rounded-xl', style: { flex: 1, minWidth: 0, width: '100%', minHeight: 44, padding: '10px 14px', whiteSpace: 'pre-wrap', color: has ? INK : SOFT, background: SURFACE } });
+  const root = useRoot(node, p, { disabled, style: { flex: 1, minWidth: 0, width: '100%' } });
   return (
     <div {...root} data-jcontrol={node.id}>
-      <Rough seedKey={node.id} />
-      <textarea readOnly={!ctx.interactive || disabled} tabIndex={ctx.interactive && !disabled ? 0 : -1}
-        onChange={e => ctx.act?.(node.id, { type: 'type', value: e.currentTarget.value })}
+      <JuiceTextarea aria-invalid={!!p.error} readOnly={!ctx.interactive || disabled} tabIndex={ctx.interactive && !disabled ? 0 : -1}
+        onNativeChange={e => ctx.act?.(node.id, { type: 'type', value: e.currentTarget.value })}
         onClick={ctx.interactive ? e => e.stopPropagation() : undefined}
         aria-label={nodeLabel(node)} value={str(v)} placeholder={str(p.placeholder, i18n.stage.typeAMessage)} rows={1}
         className={FIELD_CLASS} style={{ display: 'block', width: '100%', font: 'inherit', color: INK, lineHeight: '24px', maxHeight: 144, overflowY: 'auto' }} />
@@ -1996,7 +1917,7 @@ function Placeholder({ node, p }: NodeProps) {
 }
 
 // ============ 产品界面（D68）：官网示例里反复手拼的常见界面 ============
-// 都只读主题变量（--jp-*）与 Rough 描边；状态全部来自绑定的属性 / state.inputs，由步骤驱动；不请求网络、不加载外部资源。
+// Juice 控件继承舞台主题（--jp-*）；状态全部来自绑定的属性 / state.inputs，由步骤驱动；不请求网络、不加载外部资源。
 
 const ROW_GAP = 12;
 
@@ -2007,48 +1928,11 @@ function AvatarGroup({ node, p, children }: NodeProps) {
   return <div {...root}>{children}</div>;
 }
 
-/** Radio.Card：Radio.Group 里的可选卡片；是否选中读 Radio.Group 的当前值。 */
-function RadioCard({ node, p, disabled }: NodeProps) {
-  const host = useCtx();
-  const ctx = useContext(ValueContext);
-  const standalone = useInputValue(node, p) === true;
-  const on = ctx ? ctx.value !== null && ctx.value === str(p.value) : standalone;
-  const root = useRoot(node, p, { className: 'jbox [.jstage[data-stroke=clean]_&]:rounded-md', style: { display: 'flex', alignItems: 'flex-start', gap: 12, width: '100%', padding: '12px 14px', background: on ? tint(INK, 6) : SURFACE } });
-  return (
-    <div {...root} role="radio" tabIndex={host.interactive ? 0 : undefined} onClick={host.interactive ? e => { e.stopPropagation(); if (!disabled && ctx && !ctx.disabled) host.act?.(node.id, {type:'click'}, {type:'select',target:ctx.owner,value:str(p.value)}); } : undefined} onKeyDown={host.interactive ? e => { if(e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();e.currentTarget.click();} } : undefined} aria-checked={on} data-jchecked={on ? '' : undefined}>
-      <Rough seedKey={node.id} stroke={on ? INK : SOFT} strokeWidth={on ? 1.8 : 1.1} />
-      {p.leftSection !== undefined ? <span aria-hidden style={{ fontSize: 20, lineHeight: '24px' }}>{str(p.leftSection)}</span> : null}
-      <span style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1, minWidth: 0 }}>
-        {p.label !== undefined ? <span style={{ fontWeight: on ? 650 : 500 }}>{str(p.label)}</span> : null}
-        {p.description !== undefined ? <span style={{ fontSize: 13, color: DIMMED, lineHeight: 1.45 }}>{str(p.description)}</span> : null}
-      </span>
-      <span className="jbox inline-flex shrink-0 items-center justify-center rounded-full" style={{ width: 20, height: 20, marginTop: 2 }}>
-        <Rough seedKey={`${node.id}:dot`} shape="ellipse" inset={1} />
-        {on ? <span style={{ width: 9, height: 9, borderRadius: 5, background: INK }} /> : null}
-      </span>
-    </div>
-  );
-}
-
-/** EmptyState：空列表、404 / 过期 / 无权限页、结果页。图标圈 + 标题 + 说明 + 子节点里的操作按钮。 */
 function EmptyState({ node, p, children }: NodeProps) {
-  const c = color(p.color) ?? INK2;
-  const border = p.withBorder === true;
-  const root = useRoot(node, p, { className: border ? 'jbox [.jstage[data-stroke=clean]_&]:rounded-lg' : undefined, style: { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, textAlign: 'center', width: '100%', padding: '32px 24px' } });
-  return (
-    <div {...root} role="status" data-dashed={border ? '' : undefined}>
-      {border ? <Rough seedKey={node.id} dashed stroke={SOFT} /> : null}
-      {p.icon !== undefined ? (
-        <span aria-hidden className="jbox" data-jround="" style={{ width: 56, height: 56, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: 999, background: light(c), color: c, fontSize: 24, marginBottom: 4 }}>
-          <Rough seedKey={`${node.id}:icon`} shape="ellipse" stroke={c} strokeWidth={1.1} />
-          <span>{str(p.icon)}</span>
-        </span>
-      ) : null}
-      {p.title !== undefined ? <div style={{ fontSize: 18, fontWeight: 700, lineHeight: 1.35 }}>{str(p.title)}</div> : null}
-      {p.description !== undefined ? <div style={{ fontSize: 14, color: DIMMED, lineHeight: 1.55, maxWidth: 420, whiteSpace: 'pre-line' }}>{str(p.description)}</div> : null}
-      {children ? <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 6 }}>{children}</div> : null}
-    </div>
-  );
+  const root = useRoot(node, p, { style: { width: '100%', padding: '32px 24px' } });
+  return <JuiceEmpty {...root} role="status" variant={p.withBorder ? 'card' : 'inline'}
+    title={str(p.title)} description={str(p.description) || undefined} actions={children}
+    icon={p.icon !== undefined ? <span style={{ color: color(p.color) }}>{str(p.icon)}</span> : undefined} />;
 }
 
 /** ListRow：头像 / 图标 + 标题 + 副标题，右侧内容放在子节点。active 时浅色底。 */
@@ -2056,15 +1940,11 @@ function ListRow({ node, p, children }: NodeProps) {
   const c = color(p.color) ?? INK2;
   const active = p.active === true;
   const border = p.withBorder === true;
-  const root = useRoot(node, p, { className: border ? 'jbox [.jstage[data-stroke=clean]_&]:rounded-md' : 'jlistrow', style: { display: 'flex', alignItems: 'center', gap: ROW_GAP, width: '100%', padding: border ? '10px 12px' : '10px 4px', background: active ? tint(INK, 7) : border ? SURFACE : undefined, borderRadius: border ? undefined : 8 } });
+  const root = useRoot(node, p, { className: border ? undefined : 'jlistrow', style: { display: 'flex', alignItems: 'center', gap: ROW_GAP, width: '100%', padding: border ? '10px 12px' : '10px 4px', background: active ? tint(INK, 7) : border ? SURFACE : undefined, borderRadius: border ? undefined : 8 } });
   return (
-    <div {...root} data-jactive={active ? '' : undefined}>
-      {border ? <Rough seedKey={node.id} stroke={active ? INK : SOFT} strokeWidth={active ? 1.6 : 1.1} /> : null}
+    <Surface {...root} padding="none" variant="flat" style={{ boxShadow: border ? undefined : 'none', ...root.style }} data-jactive={active ? '' : undefined}>
       {p.avatar !== undefined ? (
-        <span className="jbox" data-jround="" aria-hidden style={{ width: 38, height: 38, borderRadius: 999, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, color: c, background: light(c), flexShrink: 0, fontWeight: 600 }}>
-          <Rough seedKey={`${node.id}:avatar`} shape="ellipse" stroke={c} strokeWidth={1.1} />
-          <span>{initials(str(p.avatar))}</span>
-        </span>
+        <JuiceAvatar.Root size={38} aria-hidden style={{ color: c, background: light(c) }}>{initials(str(p.avatar))}</JuiceAvatar.Root>
       ) : p.icon !== undefined ? (
         <span aria-hidden style={{ width: 38, height: 38, borderRadius: 10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, background: SUBTLE, flexShrink: 0 }}>{str(p.icon)}</span>
       ) : null}
@@ -2073,7 +1953,7 @@ function ListRow({ node, p, children }: NodeProps) {
         {p.description !== undefined ? <span className="jtrunc" style={{ fontSize: 13, color: DIMMED, lineHeight: 1.4 }}>{str(p.description)}</span> : null}
       </span>
       {children ? <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>{children}</span> : null}
-    </div>
+    </Surface>
   );
 }
 
@@ -2091,25 +1971,21 @@ function Stat({ node, p }: NodeProps) {
   const diff = p.diff !== undefined && p.diff !== null && p.diff !== '' ? str(p.diff) : null;
   const tone = diff ? diffTone(diff) : 'flat';
   const progress = typeof p.progress === 'number' && Number.isFinite(p.progress) ? Math.max(0, Math.min(100, p.progress)) : null;
-  const root = useRoot(node, p, { className: 'jbox [.jstage[data-stroke=clean]_&]:rounded-lg', style: { display: 'flex', flexDirection: 'column', gap: 6, padding: '14px 16px', background: SURFACE, minWidth: 0 } });
+  const root = useRoot(node, p, { style: { display: 'flex', flexDirection: 'column', gap: 6, padding: '14px 16px', background: SURFACE, minWidth: 0 } });
   return (
-    <div {...root} data-soft="">
-      <Rough seedKey={node.id} stroke={SOFT} />
+    <JuiceCard {...root} variant="flat" padding="none">
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: DIMMED, fontSize: 13 }}>
         {p.icon !== undefined ? <span aria-hidden>{str(p.icon)}</span> : null}
         <span className="jtrunc">{str(p.label)}</span>
       </div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.1, color: c }} data-jvalue="">{str(p.value)}</span>
+        <span style={{ fontSize: 28, fontVariantNumeric: 'tabular-nums', fontWeight: 700, lineHeight: 1.1, color: c }} data-jvalue="">{str(p.value)}</span>
         {diff ? <span style={{ fontSize: 13, fontWeight: 600, color: tone === 'down' ? DANGER : tone === 'up' ? OK : DIMMED }} data-jdiff={tone}>{diff}</span> : null}
       </div>
       {p.description !== undefined ? <div style={{ fontSize: 12, color: DIMMED }}>{str(p.description)}</div> : null}
-      {progress !== null ? (
-        <div style={{ height: 6, background: SUBTLE, borderRadius: 999, overflow: 'hidden', marginTop: 2 }} role="progressbar" aria-valuenow={progress}>
-          <div style={{ width: `${progress}%`, height: '100%', background: c }} />
-        </div>
-      ) : null}
-    </div>
+      {progress !== null ? <JuiceProgress value={progress} compact aria-label={str(p.label)}
+        style={{ height: 6, marginTop: 2, '--juice-signal': c, '--juice-ok': c } as CSSProperties} /> : null}
+    </JuiceCard>
   );
 }
 
@@ -2118,22 +1994,23 @@ function KeyValue({ node, p }: NodeProps) {
   const items = arr(p.items).filter((x): x is Record<string, unknown> => !!x && typeof x === 'object');
   const root = useRoot(node, p, { style: { display: 'flex', flexDirection: 'column', width: '100%' } });
   return (
-    <dl {...root} style={{ ...root.style, margin: 0 }}>
+    <KeyValueList {...root} style={{ ...root.style, margin: 0 }}>
       {items.map((it, i) => {
         const last = i === items.length - 1;
         const total = p.total === true && last && items.length > 1;
         return (
-          <div key={i} style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 16, padding: '7px 0', borderTop: total || (p.withDivider === true && i > 0) ? `1px solid ${LINE}` : undefined, fontWeight: total ? 700 : undefined, fontSize: total ? 16 : 14 }} data-jtotal={total ? '' : undefined}>
-            <dt style={{ color: total ? INK : DIMMED, minWidth: 0 }}>{str(it.label)}</dt>
-            <dd style={{ margin: 0, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{str(it.value)}</dd>
-          </div>
+          <KeyValueList.Item key={i} data-jtotal={total ? '' : undefined} mono={false}
+            label={str(it.label)} value={str(it.value)}
+            style={{ padding: '7px 0', borderBottom: 0,
+              borderTop: total || (p.withDivider === true && i > 0) ? `1px solid ${LINE}` : undefined,
+              fontWeight: total ? 700 : undefined, fontVariantNumeric: 'tabular-nums' }} />
         );
       })}
-    </dl>
+    </KeyValueList>
   );
 }
 
-// ---------- Menu（对齐 Mantine）：opened 写在 Menu 上，编译器抄给 Menu.Dropdown（core 门控） ----------
+// ---------- Menu：opened 写在 Menu 上，编译器抄给 Menu.Dropdown（core 门控） ----------
 
 const MenuContext = createContext<{ anchor: { current: HTMLElement | null }; position: string } | null>(null);
 
@@ -2172,10 +2049,9 @@ function MenuDropdown({ node, p, children }: NodeProps) {
     if (!pos || Math.abs(pos.left - next.left) > 0.5 || Math.abs(pos.top - next.top) > 0.5) setPos(next);
   });
   const shift = `${place.end ? 'translateX(-100%)' : ''} ${place.top ? 'translateY(-100%)' : ''}`.trim() || undefined;
-  const root = useRoot(node, p, { className: 'jbox [.jstage[data-stroke=clean]_&]:rounded-md', style: { minWidth: 180, padding: 4, background: SURFACE, boxShadow: 'var(--jp-shadow)', display: 'flex', flexDirection: 'column' } });
+  const root = useRoot(node, p, { className: 'j-menu-list', style: { minWidth: 180, padding: 4, background: SURFACE, boxShadow: 'var(--jp-shadow)', display: 'flex', flexDirection: 'column' } });
   const panel = (
     <motion.div {...root} role="menu" initial={animate ? { opacity: 0, y: place.top ? 4 : -4 } : false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16 }}>
-      <Rough seedKey={node.id} strokeWidth={1.4} />
       {children}
     </motion.div>
   );
@@ -2187,11 +2063,11 @@ function MenuItem({ node, p, disabled, children }: NodeProps) {
   const c = color(p.color);
   const root = useRoot(node, p, { disabled, className: '[.jstage[data-stroke=clean]_&]:rounded', style: { display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '8px 10px', fontSize: 14, textAlign: 'left', background: 'transparent', border: 'none', color: disabled ? SOFT : (c ?? INK), cursor: 'inherit' } });
   return (
-    <button {...root} type="button" role="menuitem" data-jcontrol={node.id}>
+    <JuiceButton variant="ghost" {...root} type="button" role="menuitem" data-jcontrol={node.id}>
       {p.leftSection !== undefined ? <span aria-hidden style={{ width: 18, textAlign: 'center' }}>{str(p.leftSection)}</span> : null}
       <span className="jtrunc" style={{ flex: 1 }} data-jtext="">{children}</span>
       {p.rightSection !== undefined ? <span style={{ fontSize: 12, color: DIMMED }}>{str(p.rightSection)}</span> : null}
-    </button>
+    </JuiceButton>
   );
 }
 function MenuLabel({ node, p, children }: NodeProps) {
@@ -2200,12 +2076,13 @@ function MenuLabel({ node, p, children }: NodeProps) {
 }
 function MenuDivider({ node, p }: NodeProps) {
   const root = useRoot(node, p, { style: { height: 1, background: LINE, margin: '4px 6px' } });
-  return <div {...root} role="separator" />;
+  return <div {...root}><Separator decorative={false} /></div>;
 }
 
 /** TabBar：手机底部标签栏；当前值来自 state.inputs（select 写入）或 value / defaultValue。 */
 function TabBar({ node, p, disabled }: NodeProps) {
-  const { state, preview } = useCtx();
+  const host = useCtx();
+  const { state, preview } = host;
   const v = useInputValue(node, p);
   const items = arr(p.data).map((d) => (d && typeof d === 'object' ? (d as Record<string, unknown>) : { value: d, label: d }));
   const choices = choicesOf(node, state) ?? [];
@@ -2220,11 +2097,12 @@ function TabBar({ node, p, disabled }: NodeProps) {
         const on = value === cur;
         const badge = it.badge !== undefined && it.badge !== null && it.badge !== '' && it.badge !== 0 ? str(it.badge) : null;
         return (
-          <span key={`${value}:${i}`} role="tab" aria-selected={on} data-jchoice={value} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, fontSize: 11, color: on ? c : DIMMED, fontWeight: on ? 700 : 500, position: 'relative' }}>
+          <JuiceButton variant="ghost" key={`${value}:${i}`} role="tab" aria-selected={on} data-jchoice={value} disabled={disabled}
+            onClick={host.interactive ? e => { e.stopPropagation(); host.act?.(node.id, {type:'select', value}); } : undefined} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, fontSize: 11, color: on ? c : DIMMED, fontWeight: on ? 700 : 500, position: 'relative' }}>
             <span aria-hidden style={{ fontSize: 20, lineHeight: '24px', filter: on ? undefined : 'grayscale(1)', opacity: on ? 1 : 0.7 }}>{it.icon !== undefined ? str(it.icon) : '•'}</span>
             <span className="jtrunc" style={{ maxWidth: '100%' }}>{str(it.label ?? it.value)}</span>
             {badge ? <span style={{ position: 'absolute', top: -2, left: '55%', minWidth: 16, height: 16, padding: '0 4px', borderRadius: 999, background: DANGER, color: '#fff', fontSize: 10, lineHeight: '16px', textAlign: 'center' }}>{badge}</span> : null}
-          </span>
+          </JuiceButton>
         );
       })}
     </nav>
@@ -2370,6 +2248,8 @@ const IMPL: Record<ComponentType, (props: NodeProps & { hold?: () => () => void 
   Avatar,
   Image: ImageBox,
   'Image.Region': ImageRegion,
+  ChangeSequence: ChangesView,
+  DecisionMap: DecisionView,
   Compare,
   'Compare.Side': CompareSide,
   ThemeIcon,
@@ -2377,11 +2257,11 @@ const IMPL: Record<ComponentType, (props: NodeProps & { hold?: () => () => void 
   Timeline,
   'Timeline.Item': TimelineItem,
   Table,
-  'Table.Thead': tablePart('thead'),
-  'Table.Tbody': tablePart('tbody'),
-  'Table.Tr': tablePart('tr'),
-  'Table.Th': tablePart('th'),
-  'Table.Td': tablePart('td'),
+  'Table.Thead': tablePart(JuiceTable.Header),
+  'Table.Tbody': tablePart(JuiceTable.Body),
+  'Table.Tr': tablePart(JuiceTable.Row),
+  'Table.Th': tablePart(JuiceTable.Head),
+  'Table.Td': tablePart(JuiceTable.Cell),
   DataTable,
   Accordion,
   'Accordion.Item': AccordionItem,
@@ -2415,7 +2295,7 @@ const IMPL: Record<ComponentType, (props: NodeProps & { hold?: () => () => void 
   Placeholder,
   // 产品界面（D68）
   'Avatar.Group': AvatarGroup,
-  'Radio.Card': RadioCard,
+  'Radio.Card': Radio,
   EmptyState,
   ListRow,
   Stat,
@@ -2440,9 +2320,9 @@ const IMPL: Record<ComponentType, (props: NodeProps & { hold?: () => () => void 
   Textarea,
   Select,
   MultiSelect: Select,
-  Checkbox,
+  Checkbox: ToggleField,
   'Radio.Group': RadioGroup,
-  Switch,
+  Switch: ToggleField,
   SegmentedControl,
   FileInput: TextInput,
   Tabs,

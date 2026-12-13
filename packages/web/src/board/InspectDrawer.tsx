@@ -3,7 +3,7 @@ import { selectionLabel } from '../i18n/step-caption';
 import { translate } from '../i18n/messages';
 import { useBoardI18n } from '../i18n/board/context';
 /**
- * 检查抽屉（看板，D39 / D55 + @tokenroll/juice v0.2.0 InspectorSheet / Badge / Button）：
+ * 检查抽屉（看板，D39 / D55 + @tokenroll/juice InspectorSheet / Badge / Button）：
  * 检查模式下单击、或 ⌥+单击画面元素后在右侧浮出（没有遮罩，可以接着点别的元素）；Esc 或 × 关闭。
  * 规则列表直接由 Juice InspectorSheet 渲染（完整多语言 labels + renderRuleBadge 展示来源与确认标记，AI 假设自动渲染虚线卡片）。
  */

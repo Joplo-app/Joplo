@@ -10,10 +10,14 @@ async function temp(){const d=await mkdtemp(join(tmpdir(),'joplo-plugin-skills-'
 const base={kind:'plugin',apiVersion:2,id:'test',title:'Test provider',version:'1.0',packageName:'joplo-plugin-test',components:{},skill:'Read this entry before authoring.',skillTopics:{recipe:{description:'A recipe',body:'# Recipe\nUse the project contract.'}}};
 async function config(root:string,plugins:unknown[]){await writeFile(join(root,'joplo.config.ts'),`export default ${JSON.stringify({plugins})};\n`);}
 const file=(root:string,path:string)=>join(root,'.claude/skills',path);
+async function read(...args:string[]) {
+ let output='';
+ const code=await runCli(['skill',...args],{stdout:s=>{output+=s;},stderr:s=>{output+=s;},loadServer:async()=>{throw Error('guide reads must not load server');}});
+ return {code,output};
+}
 test('installed plugin skill names route entries and topics, including engine-name collisions',async()=>{
  const root=await temp();await config(root,[base,{...base,id:'check',skill:'Plugin check entry.'},{...base,id:'joplo-plugin-direct',skill:'Existing prefixed plugin id.'}]);
  const cwd=process.cwd();process.chdir(root);
- const read=async(topic:string)=>{let output='';const code=await runCli(['skill',topic],{stdout:s=>{output+=s;},stderr:s=>{output+=s;},loadServer:async()=>{throw Error('guide reads must not load server');}});return {code,output};};
  try {
   expect(await read('joplo-plugin-test')).toEqual(await read('test'));
   expect(await read('joplo-plugin-test/recipe')).toEqual(await read('test/recipe'));
@@ -25,6 +29,53 @@ test('installed plugin skill names route entries and topics, including engine-na
   expect(disabled.code).toBe(2);expect(disabled.output).toContain('not enabled in config.plugins');expect(disabled.output).not.toContain('Did you mean plugins');
   const missing=await read('joplo-plugin-test/missing');
   expect(missing.code).toBe(2);expect(missing.output).toContain('Available: recipe');
+ } finally {process.chdir(cwd);}
+});
+test('plugin headings come from entries and topics, ignoring nested example fences and stopping at a new H1',async()=>{
+ const root=await temp();
+ const body=[
+  '# Recipe','## Setup','````md','### Fake','```','## Still inside','~~~','## Still hidden','`````',
+  '   ~~~text','## Hidden','~~~ trailing info','## More code','   ~~~',
+  '    ## Indented code','### Nested ###','#### Deep','##### Deeper','###### Deepest','text',
+  '## Setup again','end','# Appendix','appendix text',
+ ].join('\r\n');
+ await config(root,[{...base,skill:'## Intro\n### Repeated\n## Another\n### Repeated',skillTopics:{recipe:{...base.skillTopics.recipe,body}}}]);
+ const cwd=process.cwd();process.chdir(root);
+ try {
+  expect(await read('plugin:test','--sections')).toEqual({code:0,output:'## Intro\n### Repeated\n## Another\n### Repeated\n'});
+  expect(await read('test','--section','Repeated')).toMatchObject({code:2,output:expect.stringMatching(/Ambiguous.*test --sections/)});
+  expect(await read('joplo-plugin-test/recipe','--sections')).toEqual({code:0,output:'## Setup\n### Nested\n#### Deep\n##### Deeper\n###### Deepest\n## Setup again\n'});
+  expect(await read('test/recipe','--section','SETUP')).toEqual({code:0,output:body.slice(body.indexOf('## Setup'),body.indexOf('## Setup again')).replaceAll('\r\n','\n')});
+  expect(await read('plugin:test/recipe','--section','setup a')).toEqual({code:0,output:'## Setup again\nend\n'});
+  expect(await read('test/recipe','--section','deepest')).toEqual({code:0,output:'###### Deepest\ntext\n'});
+ } finally {process.chdir(cwd);}
+});
+test('short plugin guides suggest the full topic and inherited property names are never guides', async()=>{
+ const root=await temp();await config(root,[{...base,id:'ui'}]);
+ const cwd=process.cwd();process.chdir(root);
+ try {
+  expect(await read('ui/recipe','--sections')).toMatchObject({code:2,output:expect.stringMatching(/^USAGE .*full guide.*npx joplo skill ui\/recipe/)});
+  expect(await read('ui/constructor')).toMatchObject({code:2,output:expect.stringMatching(/^USAGE .*Available: recipe/)});
+ } finally {process.chdir(cwd);}
+});
+test('plugin routing explains the project directory and preserves config errors and engine spelling suggestions',async()=>{
+ const root=await temp();
+ const cwd=process.cwd();process.chdir(root);
+ try {
+  const outside=await read('ui/decision','--sections');
+  expect(outside.code).toBe(2);
+  expect(outside.output).toMatch(/^USAGE .*config\.plugins.*project directory.*joplo\.config\.ts/);
+  expect(outside.output).not.toContain('Did you mean');
+  await writeFile(join(root,'joplo.config.ts'),"import p from 'uninstalled-author-package';export default {plugins:[p]}");
+  const missing=await read('ui/decision');
+  expect(missing).toMatchObject({code:2,output:expect.stringMatching(/^USAGE .*uninstalled-author-package.*Install project dependencies.*config\.plugins/)});
+  expect((await read('authring')).output).toMatch(/Did you mean authoring.*uninstalled-author-package/);
+  expect((await read('authoring','--sections')).code).toBe(0);
+  await config(root,[base,base]);
+  const invalid=await read('test/recipe','--section','Setup');
+  expect(invalid).toMatchObject({code:2,output:expect.stringMatching(/^USAGE .*duplicate plugin ids.*Fix config\.plugins/)});
+  expect(invalid.output).not.toContain('Install project dependencies');
+  expect((await read()).output).toContain('duplicate plugin ids');
  } finally {process.chdir(cwd);}
 });
 test('config.plugins drives installed entries, topics and index; adding/removing synchronizes only owned files',async()=>{
@@ -84,10 +135,18 @@ test('malformed or duplicate config.plugins never silently removes installed plu
 test('config.plugins entry that is an uncalled factory names the index and suggests calling it (#60)',async()=>{
  const root=await temp();
  await writeFile(join(root,'joplo.config.ts'),`const ok=${JSON.stringify(base)};\nexport function alda(scores){return {...ok,id:'alda'};}\nexport default {plugins:[ok,alda]};\n`);
- const err=await installSkill(root,'1.0').catch(e=>e as Error);
- expect(err.message).toContain('config.plugins[1] is a function (alda)');
- expect(err.message).toContain('plugins: [alda(…)]');
- expect(err.message).not.toContain('Install this project');
+ const installation=installSkill(root,'1.0');
+ await expect(installation).rejects.toThrow('config.plugins[1] is a function (alda)');
+ await expect(installation).rejects.toThrow('plugins: [alda(…)]');
+ await expect(installation).rejects.not.toThrow('Install this project');
+ const cwd=process.cwd();process.chdir(root);
+ try {
+  const guide=await read('alda/recipe');
+  expect(guide.code).toBe(2);
+  expect(guide.output).toContain('config.plugins[1] is a function (alda)');
+  expect(guide.output).toContain('plugins: [alda(…)]');
+  expect(guide.output).not.toContain('Install project dependencies');
+ } finally {process.chdir(cwd);}
 });
 
 test('joplo-plugins/SKILL.md synthesizes role palette, active cross-plugin combos and optional companions',async()=>{

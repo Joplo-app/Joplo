@@ -1,15 +1,21 @@
+import { checkChanges } from './changes.ts';
+export { changes, type ChangeField, type ChangeStep, type ChangesSpec } from './changes.ts';
+import { checkDecision } from './decision.ts';
+export { decision, type DecisionOption, type DecisionSpec } from './decision.ts';
 import { isBind, type JChild } from '@joplo-app/kit/node';
 import { compileCompare } from './compare-options.ts';
 import { isRegionRect } from './image-geometry.ts';
 import labels from './labels.json' with { type: 'json' };
 import type { PluginText } from '@joplo-app/kit/plugin';
 import packageInfo from './version.json' with { type: 'json' };
-import { skill, patterns, componentGuide } from './guide.ts';
+import { skill, patterns, componentGuide, decisionGuide, changesGuide } from './guide.ts';
 import { definePlugin, type ComponentRole, type ElementTraits, type PluginComponentSpec, type PluginIRNode } from '@joplo-app/kit/plugin';
 import { COMPONENT_TYPES, COMPONENT_DOCS, COMPONENT_EXAMPLES, INTERACTIVE_TYPES, VALUE_TYPES, GATED_CONTAINERS, HTML_TAGS } from './catalog.ts';
 
 // The UI family owns its vocabulary and display semantics, including HTML fallbacks.
 const display: Record<string,string[]> = {
+  ChangeSequence:['question','fields','options','value','defaultValue'],
+  DecisionMap:['question','condition','action','invariant','options','value','defaultValue'],
   Divider:['label'], Blockquote:['cite'], Avatar:['name'], Image:['alt'], 'Image.Region':['label'], 'Compare.Side':['label'], Indicator:['label'],
   'Timeline.Item':['title'], Table:['data'], DataTable:['records','noRecordsText'],
   Radio:['label'], 'Radio.Card':['label','description','leftSection'], 'Radio.Group':['label','description','value','error'],
@@ -31,9 +37,9 @@ const traits = (name: string): ElementTraits => ({
   ...(name === 'Accordion.Panel' ? {selectionGate:{owner:'ui:Accordion',item:'ui:Accordion.Item',value:'value'}} : {}),
   ...(['TextInput', 'Textarea', 'PasswordInput', 'NumberInput', 'Autocomplete', 'PromptInput'].includes(name) ? {native:{action:'type',prop:'value'}} as const : {}),
   ...(['Switch', 'Checkbox', 'Radio'].includes(name) ? {native:{action:'toggle',prop:'checked'}} as const : {}),
-  ...(['Compare', 'Tabs', 'Accordion', 'Radio.Group', 'Select', 'MultiSelect', 'SegmentedControl'].includes(name) ? {native:{action:'select',prop:'value',...(name === 'Accordion' ? {deselect:true} : {})}} as const : {}),
+  ...(['ChangeSequence', 'DecisionMap', 'Compare', 'Tabs', 'Accordion', 'Radio.Group', 'Select', 'MultiSelect', 'SegmentedControl', 'TabBar', 'Pagination'].includes(name) ? {native:{action:'select',prop:'value',...(name === 'Accordion' ? {deselect:true} : {})}} as const : {}),
   ...(textPaths[name] ? {textPaths:textPaths[name]} : {}),
-  text: ['aria-label', ...(display[name] ?? []), ...(VALUE_TYPES.has(name) && name !== 'Compare' ? fieldText : []), ...(['Select','MultiSelect','SegmentedControl','TabBar'].includes(name) ? ['data'] : [])],
+  text: ['aria-label', ...(display[name] ?? []), ...(VALUE_TYPES.has(name) && name !== 'Compare' && name !== 'DecisionMap' && name !== 'ChangeSequence' ? fieldText : []), ...(['Select','MultiSelect','SegmentedControl','TabBar'].includes(name) ? ['data'] : [])],
   ...(name === 'Indicator' ? {disabledPresentation:true} : {}),
   ...(['Card','Paper','Modal','Drawer','Alert','Notification','Email','DataCard','StateFlow','Artifact','Terminal','ChatMessage','Table','DataTable','Accordion.Item','Tabs.Panel','AppShell.Navbar','AppShell.Aside','AppShell.Header','AppShell.Footer','BrowserWindow'].includes(name) ? {frame:true} : {}),
   ...(VALUE_TYPES.has(name) ? { input: name === 'MultiSelect' ? 'multiple' : 'single' } as const : {}),
@@ -42,6 +48,7 @@ const traits = (name: string): ElementTraits => ({
   ...(name === 'Checkbox' ? {toggleCaption:'check'} as const : {}),
   ...(['Select','MultiSelect','SegmentedControl','TabBar'].includes(name) ? {choices:{prop:'data'}} : {}),
   ...(name === 'Radio.Group' ? {choices:{descendants:['ui:Radio','ui:Radio.Card']}} : {}),
+  ...(name === 'DecisionMap' || name === 'ChangeSequence' ? {choices:{prop:'options'},selfEvident:true} : {}),
   ...(name === 'Compare' ? {choices:{prop:'compareOptions'}} : {}),
   ...(name === 'Tabs' ? {choices:{descendants:['ui:Tabs.Tab']}} : {}),
   ...(name === 'Accordion' ? {choices:{descendants:['ui:Accordion.Item'],labelChild:'ui:Accordion.Control'}} : {}),
@@ -54,8 +61,8 @@ const traits = (name: string): ElementTraits => ({
 const ROLE_GROUPS: readonly (readonly [ComponentRole, readonly string[]])[] = [
   ['stage', ['Board', 'BrowserWindow', 'Phone', 'AppShell', 'AppShell.Header', 'AppShell.Navbar', 'AppShell.Main', 'AppShell.Aside', 'AppShell.Footer']],
   ['metric', ['Stat', 'RingProgress', 'Progress', 'KeyValue', 'DataCard', 'DataTable', 'Table', 'Table.Thead', 'Table.Tbody', 'Table.Tr', 'Table.Th', 'Table.Td']],
-  ['comparison', ['Compare', 'Compare.Side']],
-  ['state', ['StateFlow', 'Timeline', 'Timeline.Item', 'Stepper', 'Stepper.Step']],
+  ['comparison', ['DecisionMap', 'Compare', 'Compare.Side']],
+  ['state', ['ChangeSequence', 'StateFlow', 'Timeline', 'Timeline.Item', 'Stepper', 'Stepper.Step']],
   ['code', ['Code', 'Terminal', 'Terminal.Command', 'Terminal.Output', 'Terminal.Input', 'Kbd']],
   ['conversation', ['ChatMessage', 'ToolCall', 'Thinking', 'Artifact', 'Artifact.Ref', 'Email', 'PromptInput']],
   ['annotation', ['Note', 'Arrow', 'Alert', 'Notification', 'Blockquote', 'EmptyState', 'Badge', 'Indicator', 'ThemeIcon', 'Loader', 'Skeleton', 'Placeholder']],
@@ -78,13 +85,14 @@ export const components: Record<string, PluginComponentSpec> = Object.fromEntrie
   ...(INTERACTIVE_TYPES.has(name) ? {interactive:true} : {}),
   traits: traits(name),
   ...(name==='Menu' ? {inherit:[{target:'ui:Menu.Dropdown',props:['opened']}]} : {}),
+  ...(name==='DecisionMap' || name==='ChangeSequence' ? {needsId:true} : {}),
   ...(name==='Compare.Side' ? {parent:'Compare'} : {}),
   ...(name==='Image.Region' ? {parent:'Image',needsId:true} : {}),
   ...(name==='Arrow' ? {parent:'Board'} : {}),
 }]));
 export default definePlugin({ packageName: '@joplo-app/plugin-ui',
   id:'ui', title:'Standard UI', version:packageInfo.version,
-  bestFor: 'Product UI screens, interactive controls, KPI stats/gauges, side-by-side comparisons, terminals, and AI chat/agent panels',
+  bestFor: 'Decision paths and step-by-step state changes, product UI screens, interactive controls, KPI stats/gauges, side-by-side comparisons, terminals, and AI chat/agent panels',
   pairsWith: [
     { with: 'content', packageName: '@joplo-app/plugin-content', how: 'Place ui screens, BrowserWindow, Stat, Compare, or Terminal panels inside content:Canvas camera islands so the camera travels across states instead of cutting between static cards.' },
     { with: 'diagram', packageName: '@joplo-app/plugin-diagram', how: 'Nest ui Stat, Badge, Code, Terminal, or ChatMessage inside diagram BoardZone/ClusterBox/ArchNode/DeviceFrame, or show a live architecture/sequence layer beside the product UI.' },
@@ -94,7 +102,7 @@ export default definePlugin({ packageName: '@joplo-app/plugin-ui',
     { with: 'alda', packageName: '@joplo-app/plugin-alda', how: 'Underscore chapter transitions and walkthroughs with restrained procedural background music that auto-ducks under narration.' },
     { with: 'scene3d', packageName: '@joplo-app/plugin-3d', how: 'Embed interactive three.js 3D scenes driven by ui controls or chapter state for spatial and hardware demos.' },
   ],
-  runtime:new URL(import.meta.url.endsWith('.ts') ? './runtime.tsx' : './runtime.js',import.meta.url), skill, skillTopics: { components: { description: 'Component props and author examples', body: componentGuide(COMPONENT_DOCS, COMPONENT_EXAMPLES) }, patterns: { description: 'UI recipes and individual pitfalls', body: patterns } }, components,
+  runtime:new URL(import.meta.url.endsWith('.ts') ? './runtime.tsx' : './runtime.js',import.meta.url), skill, skillTopics: { changes: { description: 'One object over time, before and after each action with automatic playback', body: changesGuide }, decision: { description: 'One event, different rules and outcomes with automatic playback', body: decisionGuide }, components: { description: 'Component props and author examples', body: componentGuide(COMPONENT_DOCS, COMPONENT_EXAMPLES) }, patterns: { description: 'UI recipes and individual pitfalls', body: patterns } }, components,
   compile:{
   // derive 对每个节点各调一次、只给它自己的子树；箭头都在 Board 里，所以从 Board 统一校验 from / to。
   derive(root,{report}){
@@ -111,6 +119,8 @@ export default definePlugin({ packageName: '@joplo-app/plugin-ui',
     }
   },
   node(n,{report}){
+    if (n.type === 'ui:ChangeSequence') return checkChanges(n, report);
+    if (n.type === 'ui:DecisionMap') return checkDecision(n, report);
     if (n.type === 'ui:Compare') return compileCompare(n, report);
     if (n.type === 'ui:Image.Region' && !isRegionRect(n.props.rect)) {
       report('IMAGE_REGION_RECT', '<Image.Region> rect must be [x, y, width, height] inside the original image (0..1), with positive width and height', n.source);

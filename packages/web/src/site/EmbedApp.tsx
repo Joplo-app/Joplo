@@ -1,3 +1,4 @@
+import { JAction } from '@/lib/juice';
 import { entryForWork } from '../runtime/views';
 import { PlaygroundNotice } from '../player/PlaygroundNotice';
 import { projectThemes } from '@joplo-app/core/runtime';
@@ -96,7 +97,10 @@ export function EmbedApp({ project, params, branding = true }: { project: Projec
   const scenario = snap.view === 'stage' ? ctl.scenario() : null;
   const pos = state?.position ?? 0;
   const total = scenario?.steps.length ?? 0;
-  const next = ctl.nextStep();
+  // A local override can show a different outcome from the frozen script.
+  // Keep its position in the transport, but never narrate it over that outcome.
+  const scripted = snap.playground?.effects.length ? null : scenario;
+  const next = scripted ? ctl.nextStep() : null;
   const nextTargetId = next && 'target' in next.action ? next.action.target : null;
   // 镜头：总是跟随导演（嵌入模式没有层级标签）
   const camPos = cameraPosition(scenario, pos, snap.activeStep);
@@ -106,8 +110,8 @@ export function EmbedApp({ project, params, branding = true }: { project: Projec
   const device = shownScene?.viewport === 'mobile' ? 'mobile' : 'desktop';
   useLayoutEffect(() => ctl.setStageView(plan.sceneId, true), [ctl, plan.sceneId]);
   const look = resolveLook({ theme: project.theme, font: null, stroke: null }, projectThemes(project), i18n);
-  const subtitle = spokenSubtitleFor(scenario, pos, snap.activeStep, i18n, project);
-  const stepTitle = stepTitleFor(scenario, pos, snap.activeStep, state?.completed ?? null, i18n);
+  const subtitle = spokenSubtitleFor(scripted, pos, snap.activeStep, i18n, project);
+  const stepTitle = stepTitleFor(scripted, pos, snap.activeStep, state?.completed ?? null, i18n);
   const narrating = snap.narration && subtitle && snap.narration.position === subtitle.index ? { waiting: !!snap.narration.waiting, fallback: !!snap.narration.fallback } : null;
   // 场景封面（D61）：嵌入自己的封面（covered）显示时不叠第二层；之后回到第 0 步时与发布站一样是场景封面
   const cover = !params.diff && !covered && coverShown(scenario, pos, snap.playing, snap.activeStep, snap.freeMode) ? coverFor(project, scenario?.id, i18n) : null;
@@ -300,6 +304,7 @@ export function EmbedApp({ project, params, branding = true }: { project: Projec
           ) : undefined} playground={!covered && !curtainOn && snap.freeMode ? <PlaygroundNotice ctl={ctl} snap={snap} /> : undefined} viewport={device} theme={project.theme} stroke={look.stroke} font={look.font} notice={covered ? null : snap.notice} onDismiss={() => ctl.dismissNotice()} onBack={() => ctl.backToDemo()} curtainUp={curtainOn} curtain={(size) => <Curtain project={project} scenarioId={scenario.id} position={pos} cover={cover} onStart={() => void ctl.play({ fromStart: true })} theme={project.theme} font={look.font} width={size.width} height={size.height} animate={!ctl.reducedMotion} />}>
             {(size) => (
               <Stage
+                visibleSubtitle={covered ? undefined : subtitle?.text}
                 viewportOverride={device === 'mobile' ? null : size}
                 project={project}
                 state={state}
@@ -326,7 +331,7 @@ export function EmbedApp({ project, params, branding = true }: { project: Projec
                   ctl.setStageEl(el);
                   setStageEl(el);
                 }}
-                overlay={<Overlay snap={snap} stage={stageEl} nextTargetId={nextTargetId} setCursorEl={ctl.setCursorEl} onBackToDemo={() => ctl.backToDemo()} onDismiss={() => ctl.dismissNotice()} />}
+                overlay={<Overlay nextChoice={next?.action.type === 'select' ? next.action.value : undefined} snap={snap} stage={stageEl} nextTargetId={nextTargetId} setCursorEl={ctl.setCursorEl} onBackToDemo={() => ctl.backToDemo()} onDismiss={() => ctl.dismissNotice()} />}
               />
             )}
           </StageViewport>
@@ -349,9 +354,9 @@ export function EmbedApp({ project, params, branding = true }: { project: Projec
         {picking ? (
           <div data-review-ui="" className="jb-dark jb-dock-slab absolute left-1/2 top-3 z-40 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-full py-1 pl-3.5 pr-1 text-[13px] font-medium text-jb-fg" role="status" data-testid="review-pick-hint">
             <span className="min-w-0 truncate">{i18n.site.reviewPickHint}</span>
-            <button type="button" onClick={() => endPick(null)} className="jb-focus shrink-0 rounded-full px-2.5 py-0.5 text-[12px] hover:bg-white/15" data-testid="review-pick-cancel">
+            <JAction onClick={() => endPick(null)} className="jb-focus shrink-0 rounded-full px-2.5 py-0.5 text-[12px] hover:bg-white/15" data-testid="review-pick-cancel">
               {i18n.site.reviewPickCancel}
-            </button>
+            </JAction>
           </div>
         ) : null}
         {picking && pickBox ? (
@@ -363,7 +368,7 @@ export function EmbedApp({ project, params, branding = true }: { project: Projec
         ) : null}
         {covered && scenario ? (
           // 封面：整块可点；画面压暗，中央的大播放按钮一眼看得出“点这里播放”
-          <button
+          <JAction
             type="button"
             onClick={() => {
               focusAfterStart.current = true;
@@ -385,7 +390,7 @@ export function EmbedApp({ project, params, branding = true }: { project: Projec
             </span>
             <span className="text-[13px] opacity-85">{coverText.meta}</span>
             <ContentFallbackNotice variant="cover" />
-          </button>
+          </JAction>
         ) : null}
       </main>
       {params.diff ? (

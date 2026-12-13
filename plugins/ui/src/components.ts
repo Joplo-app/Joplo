@@ -138,3 +138,7 @@ export const Board = c('Board');
 export const BrowserWindow = c('BrowserWindow');
 export const Note = c('Note');
 export const Arrow = c('Arrow');
+
+/** A shared action with directly comparable outcomes. */
+export const ChangeSequence = c('ChangeSequence');
+export const DecisionMap = c('DecisionMap');

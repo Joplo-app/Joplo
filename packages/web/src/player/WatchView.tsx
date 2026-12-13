@@ -1,3 +1,4 @@
+import { JAction } from '@/lib/juice';
 import { entryOfScenario, sliceLabel } from './work-view';
 /**
  * 手机上像看视频一样看分享（mobile_watch，已在 examples/joplo 里确认）。只在发布站、且设备是手机时使用：
@@ -214,7 +215,7 @@ export function WatchView(p: Props) {
               <ul className="flex flex-col gap-0.5">
                 {g.list.map((c) => (
                   <li key={c.id}>
-                    <button
+                    <JAction
                       type="button"
                       onClick={() => {
                         playJuiceSound('tap');
@@ -234,7 +235,7 @@ export function WatchView(p: Props) {
                       )}
                       <span className={cn('min-w-0 flex-1', grouped && '[overflow-wrap:anywhere]')}>{c.name}</span>
                       <span className="shrink-0 text-[11px] font-normal text-jb-faint">{c.steps}</span>
-                    </button>
+                    </JAction>
                   </li>
                 ))}
               </ul>
@@ -327,7 +328,7 @@ function Immersive(p: {
         className={cn('flex h-11 shrink-0 items-center gap-2 px-3 transition-opacity duration-200', !idle.visible && 'opacity-35')}
         style={p.rotated ? undefined : SAFE_X}
       >
-        {p.canExit ? <button type="button" aria-label={i18n.player.watchExitLandscape} onClick={p.onExit} className="jb-focus inline-flex size-9 items-center justify-center rounded-full active:bg-white/20" data-testid="watch-exit"><X className="size-5" /></button> : null}
+        {p.canExit ? <JAction aria-label={i18n.player.watchExitLandscape} onClick={p.onExit} className="jb-focus inline-flex size-9 items-center justify-center rounded-full active:bg-white/20" data-testid="watch-exit"><X className="size-5" /></JAction> : null}
         <div className="min-w-0 flex-1 truncate text-[13px] font-semibold">{p.title} <span className="font-normal text-white/70">{p.chapter}</span></div>
         <div className="flex items-center gap-1 [&_button]:text-white">{p.immersiveActions}{p.voice}</div>
       </header>
@@ -348,9 +349,9 @@ function Immersive(p: {
         style={p.rotated ? undefined : SAFE_X}
         data-testid="watch-overlay"
       >
-        <button type="button" aria-label={i18n.player.previousStep} onClick={() => { playJuiceSound('tick'); p.ctl.prev(); }} className="jb-focus inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-white/10 active:bg-white/20" data-testid="watch-imm-prev"><ChevronLeft className="size-6" /></button>
-        <button type="button" aria-label={p.playing ? i18n.player.pause : i18n.player.play} onClick={() => { playJuiceSound('tap'); p.ctl.togglePlay(); }} className="j-btn jb-play-pill jb-focus inline-flex size-10 shrink-0 items-center justify-center !rounded-full !p-0" data-testid="watch-imm-play">{p.playing ? <Pause className="size-5" /> : <Play className="size-5" />}</button>
-        <button type="button" aria-label={i18n.player.nextStep} onClick={() => { playJuiceSound('tick'); void p.ctl.next(); }} className="jb-focus inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-white/10 active:bg-white/20" data-testid="watch-imm-next"><ChevronRight className="size-6" /></button>
+        <JAction aria-label={i18n.player.previousStep} onClick={() => { playJuiceSound('tick'); p.ctl.prev(); }} className="jb-focus inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-white/10 active:bg-white/20" data-testid="watch-imm-prev"><ChevronLeft className="size-6" /></JAction>
+        <JAction aria-label={p.playing ? i18n.player.pause : i18n.player.play} onClick={() => { playJuiceSound('tap'); p.ctl.togglePlay(); }} className="jb-play-pill jb-focus inline-flex size-10 shrink-0 items-center justify-center !rounded-full !p-0" data-testid="watch-imm-play">{p.playing ? <Pause className="size-5" /> : <Play className="size-5" />}</JAction>
+        <JAction aria-label={i18n.player.nextStep} onClick={() => { playJuiceSound('tick'); void p.ctl.next(); }} className="jb-focus inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-white/10 active:bg-white/20" data-testid="watch-imm-next"><ChevronRight className="size-6" /></JAction>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[13px]" data-testid="watch-immersive-caption">{p.caption}</p>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/20">

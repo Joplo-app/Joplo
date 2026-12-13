@@ -1,3 +1,4 @@
+import { sharedControls } from '../lib/juice-shared';
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import * as ReactDOMClient from 'react-dom/client';
@@ -57,7 +58,7 @@ const g = globalThis as {
   __JOPLO_SHARED__?: Record<string, unknown>;
   __JOPLO_PLUGIN_FACTORIES__?: Factory[] | { push(factory: Factory): void };
 };
-g.__JOPLO_SHARED__ = { react: React, 'react/jsx-runtime': JSX, 'react/jsx-dev-runtime': JSXDev, 'react-dom': ReactDOM, 'react-dom/client': ReactDOMClient };
+g.__JOPLO_SHARED__ = { ...sharedControls, react: React, 'react/jsx-runtime': JSX, 'react/jsx-dev-runtime': JSXDev, 'react-dom': ReactDOM, 'react-dom/client': ReactDOMClient };
 const early = Array.isArray(g.__JOPLO_PLUGINS__) ? g.__JOPLO_PLUGINS__ : [];
 g.__JOPLO_PLUGINS__ = { push: (v: unknown) => registerPluginRuntime(v) };
 for (const v of early) registerPluginRuntime(v);

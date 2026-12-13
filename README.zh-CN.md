@@ -79,6 +79,10 @@ npx joplo dev --open
 
 默认 starter 模板显式启用的 `@joplo-app/plugin-content` 提供 `content:Canvas`、`camera()`、FLIP 通用属性与 `content:studio` 主题。从插件包直接导入创作 API，并在 package.json 和 config.plugins 显式声明。`npx joplo skill content` 介绍连续讲解内容的做法，示例见 [llm-explainer](examples/llm-explainer)，契约见 [插件架构](docs/plugins.md)。章节用 `chapter()` 接力，分镜用 `joplo render --sheet --columns 3`。
 
+想讲清同一动作在不同规则下的结果，在启用 UI 插件的项目里运行 `npx joplo skill ui/decision`。看[超时重试示例](examples/joplo/works/retry-decision.tsx)，每条规则只写一次，同一份数据生成可切换的分支图、播放步骤和字幕。
+
+想讲清一个对象经历了什么，用 `npx joplo skill ui/changes`。在[库存示例](examples/joplo/works/stock-changes.tsx)中，作者只写初值和每一步改动的字段。读者直接跳到付款，就能看到锁定数和已售数怎样变化，以及可购买数为何仍是零。
+
 标准 UI 和 HTML 由 `@joplo-app/plugin-ui` 提供：直接从该包导入，并在 config.plugins 显式启用，IR 使用 `ui:Button` / `ui:div`。`joplo components` 读取当前插件清单，`joplo skill ui/components` 提供完整 UI 用法。diagram 的组件与 trace 从 `@joplo-app/plugin-diagram` 导入。见[插件契约](docs/plugins.md)。
 
 GLB 资源与生成：`asset('./model.glb')` 支持离线模型；scene3d 的 `Model` 用法见 `joplo skill scene3d/models`。可选 `@joplo-app/plugin-3d` 通过 `joplo resources --dry-run` 估算、明确确认后生成，模型与元数据进 Git，Key 仅留本机。详见 [插件资源契约](docs/plugins.md#17-p1-eglb-与显式付费的持久资源)。
@@ -106,7 +110,8 @@ npx joplo skill install                  # 在 Joplo 项目里：与项目安装
 
 ```sh
 npx joplo skill
-npx joplo skill authoring
+npx joplo skill authoring --sections
+npx joplo skill authoring --section "Minimal standalone"
 npx joplo skill story
 npx joplo skill content
 npx joplo skill cases

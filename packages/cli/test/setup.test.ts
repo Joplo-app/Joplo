@@ -65,7 +65,7 @@ describe('render 缺少导出组件', () => {
 
   test('交互终端：询问（默认否）；回答否时不下载，退出码 4', async () => {
     const f = fakeServer();
-    const ask = vi.fn(async () => false);
+    const ask = vi.fn(async (_question: string) => false);
     const r = await run(['render', '.', '--scenario-id', 's', '--out', 'a.png'], f.server, { interactive: true, ask });
     expect(r.code).toBe(4);
     expect(ask).toHaveBeenCalledOnce();

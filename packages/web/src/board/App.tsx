@@ -1,3 +1,4 @@
+import { JAction } from '@/lib/juice';
 import { projectThemes, entryOf } from '@joplo-app/core/runtime';
 import { LanguageMenu } from '../player/LanguageMenu';
 import { LocalText } from '../i18n/LocalText';
@@ -229,8 +230,8 @@ function BoardPlayer({ projectId, play, navigate, projects }: { projectId: strin
         <span className="inline-flex items-center gap-2" data-testid="video-done">
           <CircleCheck className="size-4 text-jb-accent" aria-hidden />
           <LocalText value={m.board.exportedFile(job.file ?? '')} />
-          <button type="button" className="font-semibold text-jb-accent underline-offset-2 hover:underline" onClick={() => retry.current()}>
-            {<LocalText value={m.board.exportAgain} />}</button>
+          <JAction className="font-semibold text-jb-accent underline-offset-2 hover:underline" onClick={() => retry.current()}>
+            {<LocalText value={m.board.exportAgain} />}</JAction>
         </span>,
         8000,
       );
@@ -239,8 +240,8 @@ function BoardPlayer({ projectId, play, navigate, projects }: { projectId: strin
       setFlash(
         <span className="inline-flex max-w-[640px] items-center gap-2 whitespace-normal" data-testid="video-error">
           <LocalText value={m.board.videoExportFailed(job.error ?? '')} />
-          <button type="button" className="shrink-0 font-semibold text-jb-accent underline-offset-2 hover:underline" onClick={() => retry.current()}>
-            {<LocalText value={m.board.retry} />}</button>
+          <JAction className="shrink-0 font-semibold text-jb-accent underline-offset-2 hover:underline" onClick={() => retry.current()}>
+            {<LocalText value={m.board.retry} />}</JAction>
         </span>,
         10000,
       );
@@ -256,8 +257,8 @@ function BoardPlayer({ projectId, play, navigate, projects }: { projectId: strin
       setFlash(
         <span className="inline-flex max-w-[640px] items-center gap-2 whitespace-normal" data-testid="export-setup-failed">
           <LocalText value={m.board.exportSetupFailed(message)} />
-          <button type="button" className="shrink-0 font-semibold text-jb-accent underline-offset-2 hover:underline" onClick={() => void rt.install()}>
-            {<LocalText value={m.board.retry} />}</button>
+          <JAction className="shrink-0 font-semibold text-jb-accent underline-offset-2 hover:underline" onClick={() => void rt.install()}>
+            {<LocalText value={m.board.retry} />}</JAction>
         </span>,
         12000,
       ),
@@ -324,8 +325,8 @@ function BoardPlayer({ projectId, play, navigate, projects }: { projectId: strin
         ) : (
           <span className="inline-flex items-center gap-2">{!ir.error && ir.status !== 404 ? <Spinner size="sm" /> : null}{msg ? translate(msg, i18n) : null}</span>
         )}
-        <button type="button" className="jb-focus rounded-[8px] px-2.5 py-1 text-jb-cloud underline underline-offset-2 hover:bg-jb-hover" onClick={() => navigate({ kind: 'home', projectId })}>
-          {i18n.board.goToHome}</button>
+        <JAction className="jb-focus rounded-[8px] px-2.5 py-1 text-jb-cloud underline underline-offset-2 hover:bg-jb-hover" onClick={() => navigate({ kind: 'home', projectId })}>
+          {i18n.board.goToHome}</JAction>
       </div>
     );
   }
@@ -335,8 +336,8 @@ function BoardPlayer({ projectId, play, navigate, projects }: { projectId: strin
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-[14px]" data-testid="feature-missing">
         <span>{i18n.board.featureNotFound(play.featureId)}</span>
-        <button type="button" className="jb-focus rounded-[8px] px-2.5 py-1 text-jb-cloud underline underline-offset-2 hover:bg-jb-hover" onClick={() => navigate({ kind: 'home', projectId })}>
-          {i18n.board.goToHome}</button>
+        <JAction className="jb-focus rounded-[8px] px-2.5 py-1 text-jb-cloud underline underline-offset-2 hover:bg-jb-hover" onClick={() => navigate({ kind: 'home', projectId })}>
+          {i18n.board.goToHome}</JAction>
       </div>
     );
 

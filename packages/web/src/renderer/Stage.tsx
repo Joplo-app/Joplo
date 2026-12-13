@@ -58,6 +58,7 @@ const noClock: ClockSource = { subscribe: () => () => {}, getSnapshot: () => STI
 export type StageProps = {
   sampling?:boolean;
   frameReadiness?:FrameReadiness;
+  visibleSubtitle?: string;
   playground?: Playground | null;
   freeMode?: boolean;
   clock?: ClockSource;
@@ -122,7 +123,7 @@ function scrollsItself(target: EventTarget | null, root: HTMLElement, dy: number
   return false;
 }
 
-export function Stage({ sampling=false,frameReadiness, project, state, theme, mode, selectedId = null, preview = null, activeStep = null, animate = true, registry = null, nextTargetId = null, epoch = 0, onNodeClick, stageRef, overlay, viewportOverride = null, camera = null, sceneId = null, zoom = null, inspect: inspectMode = false, font = null, stroke: strokeOverride = null, stream = null, playground = null, freeMode = false, clock, gesture = null, onStageInput, onAction, inputs = 0 }: StageProps) {
+export function Stage({ visibleSubtitle, sampling=false,frameReadiness, project, state, theme, mode, selectedId = null, preview = null, activeStep = null, animate = true, registry = null, nextTargetId = null, epoch = 0, onNodeClick, stageRef, overlay, viewportOverride = null, camera = null, sceneId = null, zoom = null, inspect: inspectMode = false, font = null, stroke: strokeOverride = null, stream = null, playground = null, freeMode = false, clock, gesture = null, onStageInput, onAction, inputs = 0 }: StageProps) {
   const { t: i18n } = useI18n();
   // 只在运行 / 暂停 / 倍速变化时重渲染整个舞台；逐帧的呈现器自己订阅 useEngineFrame()
   const frame = useSyncExternalStore((clock ?? noClock).subscribe, () => coarseFrame(clock ?? noClock), noClock.getSnapshot);
@@ -500,7 +501,7 @@ export function Stage({ sampling=false,frameReadiness, project, state, theme, mo
         {/* 镜头包住画面内容与弹窗层（它们一起平移缩放）；Toast 与演示覆盖层在镜头之外 */}
         <div ref={cam.wrapRef} className="absolute inset-0" style={{ transformOrigin: '0 0' }} data-jcamera={camera ? '' : undefined}>
           {scene ? (
-            <RenderContext.Provider value={{ sampling,frameReadiness, assets: project.mediaAssets, act: onAction ? (target, action, native) => onAction(pluginAction({ ...action, target }), native ? pluginAction(native) : undefined) : undefined, hover: id => hover.current?.move(id), interactive: !!onAction && mode === 'demo' && !inspectMode, draggable: onAction ? draggable : undefined, clock: clock ? frame : undefined, gesture, playground: !!playground?.effects.length, resetKey: `${shownId}:${epoch}`, inputs: inputCount, scene, stage: rootRef.current, state: viewState, mode, selectedId, preview: shownPreview, dialogLayer, animate, width: vp.width, focus: camera?.targets.length ? camera.targets : null, ext, streaming, changed, plugins: project.plugins, nextTargetId }}>
+            <RenderContext.Provider value={{ visibleSubtitle, sampling,frameReadiness, assets: project.mediaAssets, act: onAction ? (target, action, native) => onAction(pluginAction({ ...action, target }), native ? pluginAction(native) : undefined) : undefined, hover: id => hover.current?.move(id), interactive: !!onAction && mode === 'demo' && !inspectMode, draggable: onAction ? draggable : undefined, clock: clock ? frame : undefined, gesture, playground: !!playground?.effects.length, resetKey: `${shownId}:${epoch}`, inputs: inputCount, scene, stage: rootRef.current, state: viewState, mode, selectedId, preview: shownPreview, dialogLayer, animate, width: vp.width, focus: camera?.targets.length ? camera.targets : null, ext, streaming, changed, plugins: project.plugins, nextTargetId }}>
               {/* 换层（换画面）时淡入 */}
               <motion.div key={shownId} className="absolute inset-0" ref={cam.contentRef} initial={animate ? { opacity: 0 } : false} animate={{ opacity: 1 }} transition={{ duration: 0.35 }}>
                 <RenderNode node={scene.root} />

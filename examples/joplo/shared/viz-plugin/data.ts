@@ -127,7 +127,7 @@ export const LANE_PHASES: Record<LaneFocus, { cursor: number; label: string }> =
 };
 
 // ---------- Zone 5: ScatterPlot + Heatmap ----------
-export const SCATTER_BASE_POINTS: readonly ScatterPointInput[] = [
+export const SCATTER_BASE_POINTS: ScatterPointInput[] = [
   { id: 'sc_lite', label: 'Mini-8B', x: 0.8, y: 71, tier: 'frontier', valueLabel: '$0.8' },
   { id: 'sc_mid', label: 'Mid-70B', x: 5.2, y: 82, tier: 'frontier', valueLabel: '$5.2' },
   { id: 'sc_legacy_a', label: '旧旗舰 A', x: 8.5, y: 78, tier: 'dominated', valueLabel: '$8.5' },
@@ -135,7 +135,7 @@ export const SCATTER_BASE_POINTS: readonly ScatterPointInput[] = [
   { id: 'sc_heavy', label: 'Ultra-Pro', x: 18.0, y: 90.8, tier: 'frontier', valueLabel: '$18.0', labelPos: 'bottom' },
 ];
 
-export const SCATTER_WITH_NEW: readonly ScatterPointInput[] = [
+export const SCATTER_WITH_NEW: ScatterPointInput[] = [
   ...SCATTER_BASE_POINTS,
   { id: 'pt_pareto_new', label: 'Loop×2 新方案', x: 4.4, y: 90.5, tier: 'highlight', valueLabel: '$4.4 · 90.5%', labelPos: 'top' },
 ];
@@ -185,11 +185,11 @@ export const RADAR_AXES: readonly RadarAxisInput[] = [
   { key: 'vel', label: '迭代速度', deltaLabel: '90 → 84' },
 ];
 
-export const RADAR_SERIES_BASE: readonly RadarSeriesInput[] = [
+export const RADAR_SERIES_BASE = [
   { id: 'rad_py', name: 'Python 旧主路', values: { cpu: 34, mem: 24, ttft: 68, parity: 96, vel: 90 }, color: '#64748b', dashed: true },
-];
+] satisfies RadarSeriesInput[];
 
-export const RADAR_SERIES_BOTH: readonly RadarSeriesInput[] = [
+export const RADAR_SERIES_BOTH = [
   ...RADAR_SERIES_BASE,
   { id: 'rad_rs', name: 'Rust 新船', values: { cpu: 94, mem: 96, ttft: 88, parity: 95, vel: 84 }, color: 'accent' },
-];
+] satisfies RadarSeriesInput[];

@@ -3,8 +3,8 @@ import { DEFAULT_REVIEW_POSITION, readReviewPosition, REVIEW_POSITION_KEY, revie
 
 afterEach(() => vi.unstubAllGlobals());
 const bounds = { width: 1000, height: 600, controlWidth: 36, controlHeight: 58 };
-it('starts at the right, allows movement in both axes, and clamps every edge', () => {
-  expect(reviewPixelPosition(DEFAULT_REVIEW_POSITION, bounds)).toEqual({ x: 952, y: 271 });
+it('starts at the top right, allows movement in both axes, and clamps every edge', () => {
+  expect(reviewPixelPosition(DEFAULT_REVIEW_POSITION, bounds)).toEqual({ x: 952, y: 12 });
   const moved = reviewPixelPosition(reviewRelativePosition({ x: 250, y: 170 }, bounds), bounds);
   expect(moved.x).toBeCloseTo(250); expect(moved.y).toBeCloseTo(170);
   expect(reviewPixelPosition(reviewRelativePosition({ x: -500, y: -100 }, bounds), bounds)).toEqual({ x: 12, y: 12 });

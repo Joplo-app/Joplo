@@ -4,6 +4,8 @@ Use this plugin for application interfaces, forms, overlays, navigation, data di
 
 ## Pick by expression role (before reaching for raw divs or plain Cards)
 - **Metrics & structured data**: \`Stat\` (KPI + diff + progress), \`RingProgress\`, \`Progress\`, \`KeyValue\`, \`DataCard\` (auto highlights changed fields old → new), \`DataTable\`, \`Table\`. For quantitative charts, ratios, and before/after comparisons (\`DeltaBar\`, \`BarChart\`, \`RatioBar\`, \`LineChart\`, \`TimeLanes\`, \`ScatterPlot\`, \`Heatmap\`, \`Sankey\`, \`Waterfall\`, \`Radar\`), use \`@joplo-app/plugin-viz\`.
+- **One object over time**: read \`npx joplo skill ui/changes\`. Write initial fields once and only the updates per step. Spread \`changes(spec)\` into a work or use \`ChangeSequence\` in a custom stage.
+- **Same event, different rules**: read \`npx joplo skill ui/decision\`. Spread \`decision(spec)\` into a standalone work for an interactive comparison and a matching chapter. Use \`DecisionMap\` for just the stage.
 - **Before / after & A/B**: \`Compare\` + \`Compare.Side\` (responsive side-by-side or toggle comparison that preserves height).
 - **Code & CLI**: \`Terminal\` (\`Terminal.Command\`, \`Terminal.Output\`, \`Terminal.Input\`), \`Code\` (with \`block\` / \`redact\`), \`Kbd\`.
 - **AI, agents & messaging**: \`ChatMessage\`, \`ToolCall\` (\`running|done|error\`), \`Thinking\`, \`Artifact\` + \`Artifact.Ref\`, \`Email\`, \`PromptInput\`.
@@ -24,7 +26,7 @@ Use this plugin for application interfaces, forms, overlays, navigation, data di
 - Give interactive elements stable ids. Describe their behavior with flow steps, disabled plus disabledReason, or unmodeled. Run check, then render the affected steps; passing schema validation alone does not prove the intended screen is visible.
 
 ## State and visibility
-- type / select / toggle steps write inputs[id]. Use value, checked or defaultValue for initial visuals. Paused audiences can type (including multiline PromptInput), change Switch/Checkbox/Radio/Select/SegmentedControl, switch Tabs or Compare and expand Accordion locally; value/checked bindings synchronize local views. Playing, jumping or Reset discards these edits. A matching next scripted action wins; an action in another reachable scenario asks to switch.
+- type / select / toggle steps write inputs[id]. Use value, checked or defaultValue for initial visuals. Paused audiences can type (including multiline PromptInput), change Switch/Checkbox/Radio/Select/SegmentedControl, switch Tabs, TabBar, Pagination, Compare, DecisionMap or ChangeSequence and expand Accordion locally; value/checked bindings synchronize local views. Playing, jumping or Reset discards these edits. A matching next scripted action wins; an action in another reachable scenario asks to switch.
 - Select accepts the displayed label or stored value; MultiSelect toggles membership. For a bound option list, ensure the list exists before the select step.
 - Modal and Drawer use opened, only; the old open alias is not supported. Menu forwards opened to its own dropdown; an explicitly set child value wins, and a nested menu owns its own state.
 - AppShell regions and Phone child width use the same declared layout data as playback. A narrow screen can hide a target even when when is true; check the actual viewport before changing the step.
@@ -33,9 +35,94 @@ Use this plugin for application interfaces, forms, overlays, navigation, data di
 - Compare places two qualitative outcomes in the same work. For quantitative before/after deltas, part-to-whole ratios, trends, and charts, enable \`@joplo-app/plugin-viz\` (\`npx joplo skill viz\`). Read ui/patterns for Compare switching and image focus examples.
 
 ## Migration and recovery
+- Standard controls use Juice 0.8. Keep importing author markers from this plugin. The stage is collected as data, so importing React controls from Juice in a work bypasses the Joplo contract. Use the plugin's documented props. Existing themes still color the stage. Standard controls have Juice shapes even with a rough stroke.
+- If an older work looks cramped, check the longest label, focus ring, fit, and overlays with the real theme. Use documented padding, width, and wrapping instead of targeting internal button spans. Test the same action by keyboard, in a paused view, and after resuming. For a list inside an overlay, check the last option with the camera zoomed. Arrow keys move focus, Enter chooses and Escape closes. While local changes override the script, the player hides its scripted caption and target cue. Inspect desktop and narrow layouts. Fixed-size video keeps its authored framing.
 - Plugin unavailable placeholders indicate a missing or mismatched runtime: reinstall matching package versions and rerun build. The ui catalog, runtime and author markers are checked together by the release smoke test. Runtime imports must be production dependencies or explicit shared host services: a working workspace or prebuilt web bundle does not prove the package runtime can load after a clean install.
 
 Related topics: components, authoring, focus, check, plugins
+`;
+
+export const changesGuide = `# One object over time
+
+When a viewer asks "what changed at this step?", keep the same fields in place. For alternative rules applied to one event use npx joplo skill ui/decision instead. For quantitative trends use a chart with a shared scale.
+
+## Runnable work
+
+With ui enabled in config.plugins, save this in works/stock.tsx.
+
+\`\`\`tsx
+import { work } from '@joplo-app/kit';
+import { changes } from '@joplo-app/plugin-ui';
+
+export default work({
+  title: 'Two items left',
+  summary: 'A model that reserves stock before payment.',
+  ...changes({
+    id: 'stock',
+    question: 'Does payment reduce availability a second time?',
+    fields: {
+      free: { label: 'Available', initial: 2 },
+      held: { label: 'Reserved', initial: 0 },
+      sold: { label: 'Sold', initial: 0 },
+    },
+    steps: [
+      { key: 'hold', action: 'Reserve both', set: { free: 0, held: 2 }, code: 'reserve(2)' },
+      { key: 'pay', action: 'Pay for one', set: { held: 1, sold: 1 }, reason: 'Payment moves a reserved item to sold.' },
+      { key: 'cancel', action: 'Cancel the other', set: { free: 1, held: 0 } },
+    ],
+  }),
+});
+\`\`\`
+
+## Author and verify
+
+Write absolute new values in set. Omitted fields keep their previous value, including zero. The left value is the previous scripted state even after a jump backwards. Use short field labels with units. Aim for 2–4 rows and 2–4 actions on phones. Longer lists scroll to the current action. For a large state space, split at a real change of question. Keep code literal, short and public. It never runs. The optional reason supplies narration. When the same line is absent from subtitles (for example during local exploration), the stage shows it beside the result. Each action becomes a caption. Keep the key stable across revisions.
+
+The helper supplies both stage and scenarios. To keep custom scenarios, use <ChangeSequence {...spec} /> and .select(spec.id, 'pay') in your chapter. Omit value and defaultValue for the initial state.
+
+Run npx joplo check, then npx joplo render --scenario-id stock.stock --sheet --out stock.png. In dev, jump to the last step, select the middle step and reset. Verify the before and after values without sound. Here the three counts should always add up to two. A passing check alone cannot prove that rule.
+
+CHANGES_UPDATE means a field was misspelled or the new value is invalid. CHANGES_UNCHANGED means nothing visible changed. Merge that step into its cause. Give steps distinct keys and fields distinct labels. Use ids and keys starting with a letter, up to 64 letters, digits, underscores or hyphens. Avoid reserved object names.
+`;
+
+export const decisionGuide = `# One event, different outcomes
+
+Use this when the question is "what changes if this rule changes?" Keep the input, actor and timing identical. For two full screens use Compare. For changes over time read npx joplo skill ui/changes. For numeric comparisons use a shared scale.
+
+## Runnable work
+
+With ui enabled in config.plugins, save this in works/retry.tsx.
+
+\`\`\`tsx
+import { work } from '@joplo-app/kit';
+import { decision } from '@joplo-app/plugin-ui';
+
+export default work({
+  title: 'Retry after timeout',
+  summary: 'A model of a server that deduplicates requests by key.',
+  ...decision({
+    id: 'retry',
+    question: 'How many writes survive a retry?',
+    condition: 'The first write committed but its reply was lost.',
+    action: 'Retry the same write',
+    options: [
+      { value: 'fresh', label: 'New key', result: 'Two writes', reason: 'The server sees another request.', code: 'write(newId())' },
+      { value: 'reuse', label: 'Original key', result: 'One write', reason: 'The server returns the recorded reply.', code: 'write(savedId)' },
+    ],
+    invariant: 'Both paths assume the first key is still recorded.',
+  }),
+});
+\`\`\`
+
+## Author and verify
+
+The helper returns stage and scenarios. It builds one chapter keyed by id, one select step per option in order. The result is the caption. The optional reason is narration. Give every path a short code expression to emphasize the tokens between the common prefix and suffix. This is a literal text comparison. Code is public and never executed. Use a code-focused plugin for full diffs. Keep credentials and private review notes out of every display field. The model proves no service behavior.
+
+DECISION_ID needs an id starting with a letter. Avoid reserved object names. Keep value stable across edits and translations. It is also the step key. Use 2–4 distinct paths, short labels, and one observable result each. Prefer two for long copy. DECISION_DUPLICATE means a value or label collides. DECISION_OPTION needs a value beginning with a letter (up to 64 letters, digits, underscores or hyphens), a label and a result. DECISION_SELECTION requires a declared value. DECISION_TEXT points at missing or invalid text. For DECISION_OPTIONS split unrelated questions.
+
+To compose a custom work, use <DecisionMap {...spec} /> in a stage with your own chapter and .select(spec.id, 'reuse'). Use value or defaultValue for an initial selection. The helper supplies both stage and scenarios, so spreading it over existing fields replaces them.
+
+Run npx joplo check and npx joplo render --scenario-id retry.retry --sheet --out paths.png. Open dev, pause and select both options. Test the final option on a narrow screen with subtitles visible. Keep the full code expression clear of the subtitle band. The next scripted selection advances once. Other local selections are discarded on resume or reset. A viewer should be able to identify the shared event, point at the changed rule, and predict the result with audio off. If the answer depends on a fleeting cue, put the missing condition next to the action or in invariant.
 `;
 
 export const patterns = `# UI recipes and pitfalls

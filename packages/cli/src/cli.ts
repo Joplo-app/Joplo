@@ -4,7 +4,7 @@ import { formatBytes, terminalText } from './cloud-error.ts';
 import type { CloudDependencies } from './cloud.ts';
 import { resolve } from 'node:path';
 import { existsSync } from 'node:fs';
-import { componentIndex, componentDetails, findPluginTopic, JoploError, pluginSkillIndex, pluginSkillTopic, skillIndex, skillTopic } from '@joplo-app/core';
+import { componentIndex, componentDetails, findPluginTopic, JoploError, pluginSkillIndex, pluginSkillTopic, SKILL_TOPICS, skillIndex, skillTopic } from '@joplo-app/core';
 import { projectPlugins } from './plugins.ts';
 import type * as Server from '@joplo-app/server';
 import { check } from './check.ts';
@@ -12,6 +12,7 @@ import { initProject, initSummary } from './init.ts';
 import { projectNotes } from './startup.ts';
 import { readSelection } from './selection.ts';
 import { installSkill, readCliVersion } from './skill.ts';
+import { readSkillSection } from './skill-sections.ts';
 import { diagnosticLine, failure, oneLine, result } from './common.ts';
 import type { SetupServer } from './setup.ts';
 
@@ -516,25 +517,49 @@ export async function runCli(args: string[], deps: Dependencies = {}): Promise<n
     .option('--no-skill', 'Do not install the agent skills (.claude/skills/joplo*, AGENTS.md block)')
     .action(async (dir, opts) => { for (const l of initSummary(await initProject(dir, opts.name, { keep: opts.keep, skill: opts.skill, template: opts.template }))) line(l); });
   program.command('skill').description('Read agent usage on demand or install a usage pointer')
-    .argument('[topic]', 'authoring/demo/cases/check/review/publish/plugins, a plugin[/topic], or install')
+    .argument('[topic]', `${SKILL_TOPICS.map(t => t.name).join(', ')}, a plugin[/topic], or install`)
     .argument('[dir]', 'Target project directory for install')
+    .option('--sections', 'List section headings (H2–H6) in a topic')
+    .option('--section <heading>', 'Read a heading and its subsections by title or unique prefix (case-insensitive)', (heading: string, previous?: string) => {
+      if (previous !== undefined) throw new JoploError('USAGE', 'Choose one --section <heading> per command. Use --sections to list headings.');
+      return heading;
+    })
     .option('--force', 'Overwrite a modified SKILL.md')
     .option('--diff', 'Show a unified diff without writing files')
     .option('--agents-md', 'Create a managed block even if AGENTS.md does not exist')
     .action(async (topic, dir, opts) => {
+      if (opts.sections && opts.section !== undefined) throw new JoploError('USAGE', 'Choose either --sections to list headings or --section <heading> to read one.');
+      if ((opts.sections || opts.section !== undefined) && (!topic || topic === 'install')) {
+        throw new JoploError('USAGE', '--sections and --section require a guide topic. Try npx joplo skill authoring --sections.');
+      }
       if (topic === 'install') {
         const installed = await installSkill(dir ?? '.', await readCliVersion(), opts);
         stdout(installed.output); exitCode = installed.code;
       } else {
         if (dir !== undefined || opts.force || opts.diff || opts.agentsMd) throw new JoploError('USAGE', 'dir, --force, --diff, and --agents-md apply only to joplo skill install');
+        // The engine's built-in topic names take precedence and need no project code.
+        if (SKILL_TOPICS.some(t => t.name === topic)) {
+          stdout(readSkillSection(topic, skillTopic(topic), opts));
+          return;
+        }
         // 插件（D86）：当前目录是 Joplo 项目时，列出 config({ plugins }) 并输出插件自己的技能
-        const { plugins, error } = await projectPlugins('.');
-        const note = error ? `Could not read plugins from joplo.config.ts: ${error}\n` : '';
+        const { plugins, error, configProblem } = await projectPlugins('.');
+        const next = configProblem ? 'Fix config.plugins' : 'Install project dependencies and check config.plugins';
+        const retry = `Use the project directory containing joplo.config.ts. ${next}, then run npx joplo skill to list enabled guides.`;
+        const note = error ? `Could not read plugins from joplo.config.ts: ${error}\n${retry}\n` : '';
         const plugin = topic === undefined ? null : findPluginTopic(topic, plugins);
-        if (plugin) stdout(pluginSkillTopic(plugin, topic?.split('/').slice(1).join('/') || undefined));
+        if (plugin) stdout(readSkillSection(topic, pluginSkillTopic(plugin, topic.split('/').slice(1).join('/') || undefined), opts));
         else if (topic === undefined) stdout(`${skillIndex(await readCliVersion())}${pluginSkillIndex(plugins)}${note}`);
-        else if (/^(?:plugin:|joplo-plugin-)/.test(topic)) throw new JoploError('USAGE', `${note}Plugin guide "${topic}" is not enabled in config.plugins. Run npx joplo skill to list enabled plugin guides.`);
-        else stdout(skillTopic(topic));
+        else if (topic.includes('/') || /^(?:plugin:|joplo-plugin-)/.test(topic)) {
+          throw new JoploError('USAGE', note || `Plugin guide "${topic}" is not enabled in config.plugins. ${retry}`);
+        } else {
+          // An unknown bare name could be either an engine typo or a plugin that failed to load.
+          try { stdout(skillTopic(topic)); }
+          catch (cause) {
+            if (!note || !(cause instanceof JoploError)) throw cause;
+            throw new JoploError('USAGE', `${cause.message} ${note}`);
+          }
+        }
       }
     });
   program.command('dev').description('Start an independent project board').argument('[dir]', 'Project directory', '.').option('--port <port>', 'Strict port (default: first free port from 4790)', integer('port', 65535)).option('--open', 'Open the browser').action(async (dir, opts) => {

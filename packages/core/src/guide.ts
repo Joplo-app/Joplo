@@ -1,4 +1,4 @@
-import { MENTAL_MODEL, SKILL_TOPICS, START_ORDER } from './agent-skill.ts';
+import { SKILL_TOPICS } from './agent-skill.ts';
 import { JoploError } from './result.ts';
 import { COMPONENT_ROLES, type ComponentRole, type PluginDef, type PluginComponentSpec } from '@joplo-app/kit/plugin';
 export { SKILL_TOPICS };
@@ -28,9 +28,9 @@ const related: Record<SkillTopic, readonly SkillTopic[]> = {
   diff:['publish','review','plugins'],publish:['diff','demo','review','plugins'],plugins:['authoring','demo','check','publish'],
 };
 export function skillIndex(version: string): string {
-  return [`Joplo ${version} · Engine usage`, '', ...MENTAL_MODEL, '', 'Start here:', ...START_ORDER.map((s,i)=>`${i+1}. ${s}`), '',
+  return [`Joplo ${version} · Engine usage`, '', 'Pick an enabled recipe below, or start with npx joplo skill authoring --section "Minimal standalone".', '',
     'Engine topics:', ...SKILL_TOPICS.map(t=>`  ${t.name.padEnd(11)} ${t.description}`), '',
-    'Usage: npx joplo skill <topic>; npx joplo skill install', 'Plugin guides come only from config.plugins; read their entries and topics below.',''].join('\n');
+    'Usage: npx joplo skill <topic> [--sections | --section "heading"] · npx joplo skill install', 'Plugin guides come only from config.plugins; read their entries and topics below.',''].join('\n');
 }
 export function nearestSkillTopic(input: string): string {
   return [...SKILL_TOPICS].sort((a,b)=>distance(String(input).toLowerCase(),a.name)-distance(String(input).toLowerCase(),b.name))[0]!.name;
@@ -53,7 +53,7 @@ export function findPluginTopic(topic: string, plugins: readonly PluginSkillSour
   return plugins.find(p=>p.id===id)??null;
 }
 export function pluginSkillTopic(p: PluginSkillSource, topic?: string): string {
-  if(topic){const guide=p.skillTopics?.[topic];if(!guide)throw new JoploError('USAGE',`Plugin ${p.id} has no topic ${topic}. Available: ${Object.keys(p.skillTopics??{}).join(', ')||'(entry only)'}`);return guide.body.trimEnd()+'\n';}
+  if(topic){const guide=p.skillTopics && Object.hasOwn(p.skillTopics,topic) ? p.skillTopics[topic] : undefined;if(!guide)throw new JoploError('USAGE',`Plugin ${p.id} has no topic ${topic}. Available: ${Object.keys(p.skillTopics??{}).join(', ')||'(entry only)'}`);return guide.body.trimEnd()+'\n';}
   return [`# Joplo plugin ${p.id}: ${p.title}${p.version?` ${p.version}`:''}`,p.bestFor?`Best for: ${p.bestFor}`:'',p.description??'',p.packageName?`Author package: ${p.packageName}`:'',p.skill?.trim()??'Read the package documentation before using it.',
     '',...Object.entries(p.skillTopics??{}).map(([key,g])=>`- npx joplo skill ${p.id}/${key}: ${g.description}`),'','General engine contracts: npx joplo skill plugins',''].filter((s,i,a)=>s||a[i-1]).join('\n');
 }
@@ -172,6 +172,8 @@ Use npx joplo init <dir> (or --template starter) to compare feature options. Use
 Bare --template values without / or a backslash, not starting with . or github:, must match ^[a-z0-9][a-z0-9-]*$ and select same-named directories from github:Joplo-app/joplo-templates/<name> (default name starter). Ref is omitted to use HEAD, the repository default branch, without a version tag. New template names need no CLI release; a same-named local directory never overrides them (use --template ./work). Missing directories report that the template is absent and link to https://github.com/Joplo-app/joplo-templates; invalid names fail before downloading. Explicit local paths and github:owner/repo[/subdir][#ref] retain their meaning. Source and published CLIs use the same remote source. Templates are maintained manually, independently of releases, for the latest published CLI; older CLIs are not guaranteed. Init replaces version placeholders with its own exact version, installs engine skills and preserves any bundled plugin guides; missing guides are allowed. After installing dependencies, run npx joplo skill install and npx joplo check before npx joplo dev. Download/validation errors leave no partial project; check the repository/ref or use an explicit local template path offline. Downloads fail after 30 seconds without data, not after a fixed total duration; size and unsafe-path limits still apply.
 
 ### Minimal standalone work
+For a ready-to-run work, first look for an enabled recipe in npx joplo skill. If it supplies stage and scenarios, use it directly and skip this custom scaffold.
+
 buildStage() is your local view tree made from explicitly enabled plugin elements; it displays the work state at $.ui.status. Read the installed plugin skill for its components. Keep package.json type: module and the starter's JSX tsconfig (jsx: react-jsxdev, jsxImportSource: @joplo-app/kit). stage/layers needs no routes/ directory. To reuse product pages, explicitly supply on or routes.
 \`\`\`tsx
 // works/explainer.tsx
@@ -331,7 +333,17 @@ flow('Inbox').system('Arrive', arrive(), 'The inbox opens');
 \`\`\`
 For a long story use chapter() to inherit the previous ending by default; from is an explicit exception. An action-driven navigation entry can also declare actionEntry: 'after'; read demo for its confirmation and replay boundary.
 
+## One source for a small comparison
+Before writing repeated steps, run npx joplo skill in the project and look for an enabled plugin recipe for the task. Check its example and output fields. Prefer one typed list of stable values, short labels and observable results. Generate the view and the chapter from that list. An author helper runs while collecting source. It cannot read live audience state or replace the controller. Keep interactive state in inputs or bindings. Reuse the result as the caption and give the cause once as narration if needed.
+- Edit one result. Verify the final frame and caption both change, and that the existing step key still identifies that path. If two fields drift, derive both from the same record.
+- To compare a change in code, fix one failing input and the exact point where behavior diverges. Put a minimal literal expression beside its consequence. Distinguish a prediction from a recorded run. When correctness depends on execution order, show that order and cite evidence.
+
+## One object over time
+When a viewer needs to trace a sequence, write initial values once and store only the new values of changed fields per step. Name the invariant you expect to hold. Use a recipe from an enabled plugin or derive each frame from the scripted prefix. A jump from step 4 to step 2 must compare step 1 with step 2. Do not use the previous click or the last mounted frame as history.
+- Verify initial → last → middle → reset. Include a value that becomes zero, one that stays unchanged and one that returns to its initial value. Check the reason with subtitles on, with them off, and during local exploration. Confirm the invariant separately from compilation.
+
 ## Bindings, rules and reuse
+- A state path and its current value have different types. Use a binding in a condition. When extracting a typed group of paths, use Record<keyof MyUi, Bind> with Bind imported from the kit instead of casting the proxy to a record of strings or booleans. State snapshots need JSON values. For reusable chart or table input, validate the shape with satisfies and keep the actual state arrays JSON-compatible.
 - Keep scripted shared state explicit: .type('field', 'value', set($.ui.message, 'value')) records the input and updates the ui value used elsewhere on stage. Native local binding synchronization during audience exploration does not replace scripted effects. Verify both the input and the text beside it at that scripted step, then try a non-script value while paused.
 - $.ui.x / $.data.x / $.inputs.id are whole-value bindings. Expressions are not reevaluated. Props supported by a plugin may bind to these values; read that plugin's value and visibility rules.
 - when takes a binding or not/eq/neq/empty/notEmpty/oneOf/and/or. A JS boolean/expression is evaluated once and produces INVALID_CONDITION. For author-time conditions, return one tree or another in ordinary TS; for playback-time changes, use state and effects.
@@ -347,7 +359,7 @@ After editing, run check and actual playback. Use selection for the user's chose
 The PM lens, cases and coverage in this topic apply only to works attached to a feature. General storytelling also applies to standalone work()/chapter() pieces; those do not need review cases.
 
 A demo is a short story a viewer follows without you: who wants what, what gets in the way, what the product does, and the visible result.
-It is not a feature tour. Plan it in a few lines before writing TSX, show the plan to the user, then build. Sources: docs/research/storytelling-and-demos.md.
+Plan it in a few lines before writing TSX, surface any unresolved decision, then build. Sources: docs/research/storytelling-and-demos.md.
 
 ## 1. Show the product working, not slides
 Joplo exists to demonstrate product behavior and mechanisms with visuals and motion. It is not a PPT tool: a demo made of text cards, bullet lists, or multi-column summary walls has failed, however good the text.
@@ -376,8 +388,9 @@ flow('Invite a teammate', { start: '/members' })
 \`\`\`
 Backend behind the same feature: put a diagram layer alongside the UI (prefer intentional manual composition with edge flow pulses and node status updates; use opt-in auto-layout trace() for dense graphs or sequences — see npx joplo skill diagram), then drive it in .system('Send mail', 'The mail job runs in the background', ...) and show the failure plus the error the user sees. Full examples: examples/invite, examples/agent-arch.
 
-## 2. Plan the demo first (keep the plan as an author file; surface only open decisions in your reply)
-Treat narrative design as a compiler phase BEFORE writing TSX: source → claim & information-loss ledgers → audience & observable goal → prerequisite map → cognitive-to-storyboard decisions → script & visual plan → TSX → fidelity & playback checks. Keep internal planning artifacts (such as narrative-plan.yaml or BEAT_SHEET.md) in the project for auditability; share only goal, key assumptions, and real choices in your reply, and never force viewers to read raw planning tables or fill upfront questionnaires.
+## 2. Plan the demo first, in proportion to what could go wrong
+For a single, clearly scoped comparison, let the authoring data be the plan. Identify who acts, what stays fixed, which premise varies and what they should be able to predict. Show both outcomes in stable positions. Give the viewer a way to try the counterexample. Keep critical assumptions visible even when muted. A separate plan file adds little when it would just copy these fields.
+For a multi-source story, a hidden failure window, or a decision that needs an audit trail, use the full planning sequence: source → claim & information-loss ledgers → audience & observable goal → prerequisite map → cognitive-to-storyboard decisions → script & visual plan → TSX → fidelity & playback checks. Keep internal planning artifacts (such as narrative-plan.yaml or BEAT_SHEET.md) in the project for auditability; share only goal, key assumptions, and real choices in your reply, and never force viewers to read raw planning tables or fill upfront questionnaires.
 - Medium intake check: decide whether text, a static diagram, a plain code diff, a dynamic explainer, or an interactive Joplo show is the fastest accurate medium. Never force a show when one sentence or a static graphic is clearer.
 - Audience and observable goal: specify role, decision/task, assumed_known concepts, key prerequisites, likely misconceptions, time budget, and an observable behavior goal (for example "can predict the next value after a gated update and state what remains untested", never vague "understand X"). Use explicit revisable assumptions when details are missing.
 - Epistemic fidelity (claim ledger & information-loss ledger):
@@ -598,6 +611,8 @@ When the demo explains a topic (an election, a policy, a market move) instead of
 The engine renders scripted state at step k, plus disposable local exploration. It schedules plugin presenters on one clock; component drawing and input details belong to installed plugins.
 
 ## Playback and free exploration
+- Give each chapter a brief description of its starting condition. The active chapter can display it next to the title. For feature review, write the expected behavior on the case so the reviewer can compare it to the stage without hovering. Keep private judgments in review fields.
+- When a selection offers multiple visible targets, use the stable option value in the step. Plugins can expose an individual choice inside the group so the cursor and next-step cue point to the same place. Hidden or unmarked options fall back to the group. Check both direct interaction and autoplay. While local changes override the scripted frame, step titles, subtitles and next-target cues disappear. Resume or reset to return to the script.
 - The first picture-changing input while playing pauses and applies the same input. Matching the next script action advances once and stays stopped, including before a following system step. It behaves like manual pause followed by that input.
 - Declared work.free reactions remain available in build/share and review publications after scope filtering. Verify a non-scripted action in the actual published site, then reset; local effects must disappear without changing timeline state.
 - Arbitration: exact next action → reachable other scenario on the same stage (confirm first) → element onClick, declared free reaction or native local behavior → existing hint. Type, value, target and plugin payload all matter; a bare click cannot complete a typing action.
@@ -1291,10 +1306,10 @@ The engine supplies authoring, compilation, state, scheduling and host services.
 6. joplo components inspects only the enabled manifests; a named query gives that component's declarations and example. For full recipes/behavior read its plugin skill.
 
 ## Optional 3D
-The starter does not include 3D or its large browser dependency. To add it: npm install @joplo-app/plugin-3d@0.10.0; default-import scene3d from that package in joplo.config.ts, add scene3d to config.plugins, then run npx joplo skill install. Read npx joplo skill scene3d, scene3d/models and scene3d/generation for rendering, existing assets and optional local generation. A key is unnecessary for existing assets; dry-run before approving any generation.
+The starter does not include 3D or its large browser dependency. To add it: npm install @joplo-app/plugin-3d@0.11.0; default-import scene3d from that package in joplo.config.ts, add scene3d to config.plugins, then run npx joplo skill install. Read npx joplo skill scene3d, scene3d/models and scene3d/generation for rendering, existing assets and optional local generation. A key is unnecessary for existing assets; dry-run before approving any generation.
 
 ## Optional Data Visualization
-For narrative quantitative charts, before/after comparisons, part-to-whole ratios, trends, multi-lane timelines, Pareto frontiers, heatmaps, Sankey flows, attribution waterfalls, and radar profiles: npm install @joplo-app/plugin-viz@0.10.0; default-import viz from that package in joplo.config.ts, add viz to config.plugins, then run npx joplo skill install. Read npx joplo skill viz, viz/components and viz/recipes before hand-rolling chart bars or abusing RatioBar for before/after deltas.
+For narrative quantitative charts, before/after comparisons, part-to-whole ratios, trends, multi-lane timelines, Pareto frontiers, heatmaps, Sankey flows, attribution waterfalls, and radar profiles: npm install @joplo-app/plugin-viz@0.11.0; default-import viz from that package in joplo.config.ts, add viz to config.plugins, then run npx joplo skill install. Read npx joplo skill viz, viz/components and viz/recipes before hand-rolling chart bars or abusing RatioBar for before/after deltas.
 
 ## Errors and trust
 - UNKNOWN_PLUGIN: the element's author package is not enabled. Use its package provenance in the diagnostic to install/import it and add it to config.plugins. UNKNOWN_COMPONENT: no enabled manifest declares that element or intrinsic tag; read the installed catalogs.

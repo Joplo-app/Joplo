@@ -63,7 +63,8 @@ for(const locale of locales) for(const [width,height] of [[1280,800],[1440,900]]
       <CaseNav project={project} featureId="f" workId="f.a" caseId="f.main" scenarioId={null} onWork={()=>{}} onCase={()=>{}} onScenario={()=>{}} onWorkCase={()=>{}} onCopy={()=>{}} />
     </I18nProvider>);
     const buttons=[...markup.matchAll(/<button\b([^>]*)>/g)].map(m=>m[1]!);
-    expect(buttons.slice(0,3+SPEEDS.length).every(attributes=>attributes.includes('whitespace-nowrap'))).toBe(true);
+    expect(buttons.slice(0,3).every(attributes=>attributes.includes('whitespace-nowrap'))).toBe(true);
+    expect(buttons.filter(attributes => attributes.includes('j-seg-btn'))).toHaveLength(SPEEDS.length);
     expect(markup).toMatch(/class="[^"]*whitespace-nowrap[^"]*"/);
     expect(markup).toContain('truncate');
     expect(typeLabel('ui:Button',uiPlugins,t,locale)).toBe(locale==='en'?'ui:Button':t.board.componentTypeName('ui:Button',t.board.button));

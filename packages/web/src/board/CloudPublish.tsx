@@ -1,3 +1,4 @@
+import { JAction } from '@/lib/juice';
 import { useBoardI18n } from '../i18n/board/context';
 import { LocalText } from '../i18n/LocalText';
 import { m } from '../i18n/board/messages';
@@ -11,7 +12,7 @@ import { m } from '../i18n/board/messages';
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Cloud, Copy, ExternalLink, RotateCw, X } from 'lucide-react';
-import { Alert, Badge, Button, CopySnippet, MaskedSecretField, Meter, RadioCard, Spinner, playJuiceSound } from '@tokenroll/juice/primitives';
+import { Alert, Badge, Button, Checkbox, CopySnippet, MaskedSecretField, Meter, RadioCard, Spinner, playJuiceSound } from '@tokenroll/juice/primitives';
 import { cn } from '@/lib/utils';
 import { Btn } from '../player/controls';
 import { Popover } from '../player/popover';
@@ -276,7 +277,7 @@ export function VisibilityFields({ visibility, review, onVisibility, onReview, d
       </div>
       <p className="text-[12px] leading-[1.5] text-jb-faint">{protectedLink ? i18n.board.cloudPasswordPublicBlocked : restricted ? i18n.board.cloudPrivateOnly : visibility === 'public' ? i18n.board.cloudPublicNote : i18n.board.cloudPrivateNote}</p>
     </fieldset>
-    <label className="flex min-h-8 cursor-pointer items-center gap-2 text-[13px]"><input type="checkbox" checked={review} disabled={disabled} onChange={(e) => onReview(e.target.checked)} className="size-4 rounded accent-[var(--jb-cloud)]" />{i18n.board.cloudAlsoReview}</label>
+    <Checkbox label={i18n.board.cloudAlsoReview} checked={review} disabled={disabled} onChange={onReview} />
     {review ? <p className="text-[12px] text-jb-faint">{i18n.board.cloudReviewNote}</p> : null}
   </div>;
 }
@@ -311,9 +312,9 @@ export function PasswordFields({ visibility, plan, server, protectedLink, value,
       aria-invalid={Array.from(value).length < 8 || Array.from(value).length > 128}
     /> : null}
     <div className="flex flex-wrap gap-3 text-[12px] text-jb-cloud">
-      {plan === 'pro' && !editing ? <button type="button" className="jb-focus" onClick={() => onChange('')}>{protectedLink ? i18n.board.cloudPasswordChange : i18n.board.cloudPasswordSet}</button> : null}
-      {protectedLink && value !== null ? <button type="button" className="jb-focus" onClick={() => onChange(null)}>{i18n.board.cloudPasswordRemove}</button> : null}
-      {value !== undefined ? <button type="button" className="jb-focus" onClick={() => onChange(undefined)}>{protectedLink ? i18n.board.cloudPasswordKeep : i18n.board.cancel}</button> : null}
+      {plan === 'pro' && !editing ? <JAction className="jb-focus" onClick={() => onChange('')}>{protectedLink ? i18n.board.cloudPasswordChange : i18n.board.cloudPasswordSet}</JAction> : null}
+      {protectedLink && value !== null ? <JAction className="jb-focus" onClick={() => onChange(null)}>{i18n.board.cloudPasswordRemove}</JAction> : null}
+      {value !== undefined ? <JAction className="jb-focus" onClick={() => onChange(undefined)}>{protectedLink ? i18n.board.cloudPasswordKeep : i18n.board.cancel}</JAction> : null}
     </div>
     {review && editing ? <p className="text-[12px] text-jb-muted">{i18n.board.cloudPasswordReview}</p> : null}
   </fieldset>;

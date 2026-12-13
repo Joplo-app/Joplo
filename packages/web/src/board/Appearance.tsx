@@ -1,9 +1,10 @@
+import { JAction } from '@/lib/juice';
 import type { Text } from '../i18n/messages';
 import { LocalText } from '../i18n/LocalText';
 import { m } from '../i18n/board/messages';
 import { useBoardI18n } from '../i18n/board/context';
 /**
- * 外观按钮与外观浮层（D55 + @tokenroll/juice v0.2.0 SwatchGridPicker）：配色 / 字体 / 线条分开选。
+ * 外观按钮与外观浮层（D55 + @tokenroll/juice SwatchGridPicker）：配色 / 字体 / 线条分开选。
  * - 配色网格直接采用 SwatchGridPicker（role="radiogroup"、columns=5、renderPreview 迷你舞台缩略图、悬停 150ms 预览与移开回退）。
  * - 字体卡片与线条分段均采用无重黑框同心色阶板与轻触音效。
  */
@@ -52,9 +53,9 @@ function onGroupKey(e: React.KeyboardEvent<HTMLDivElement>) {
 function Section({ title, right, children, first }: { title: string; right?: ReactNode; children: ReactNode; first?: boolean }) {
   return (
     <section className={cn('flex flex-col gap-2 px-4 pb-3 pt-2.5', !first && 'border-t border-[var(--juice-edge)]')}>
-      <div className="flex items-baseline justify-between text-[12px]">
-        <span className="font-semibold tracking-[1px] text-jb-muted">{title}</span>
-        {right ? <span className="text-jb-faint">{right}</span> : null}
+      <div className="flex items-baseline justify-between gap-3 text-[12px]">
+        <span className="shrink-0 font-semibold tracking-[1px] text-jb-muted">{title}</span>
+        {right ? <span className="min-w-0 truncate text-jb-faint" title={typeof right === 'string' ? right : undefined}>{right}</span> : null}
       </div>
       {children}
     </section>
@@ -118,7 +119,7 @@ export function AppearancePopover(p: AppearanceProps) {
         const swatch = themeSwatch(cell.css);
         return {
           id: cell.id,
-          label: cell.title,
+          label: cell.id.includes(':') ? cell.id.slice(cell.id.indexOf(':') + 1) : cell.title,
           colors: [swatch.bg, swatch.ink, swatch.accent] as const,
           cell,
           swatch,
@@ -127,7 +128,7 @@ export function AppearancePopover(p: AppearanceProps) {
     [cells],
   );
   const selectedCellId = cells.find((c) => isCellSelected(c, look.theme))?.id ?? cells[0]?.id ?? '';
-  const authorFiles = cells.filter((c) => c.title.endsWith('*')).map((c) => `themes/${c.id}.css`);
+  const authorFiles = cells.filter((c) => c.title.endsWith('*') && !c.id.includes(':')).map((c) => `themes/${c.id}.css`);
 
   const preview = (patch: LookPatch, now = false) => {
     clearTimer();
@@ -195,7 +196,7 @@ export function AppearancePopover(p: AppearanceProps) {
               'data-cell': '',
               'data-testid': `theme-${palette.id}`,
               title: palette.cell.names.join(' / '),
-              className: 'jb-focus rounded-[11px] p-1.5 text-[11.5px]',
+              className: 'jb-focus min-w-0 grid-cols-1 rounded-[11px] p-1.5 text-[11.5px] [&>span]:min-w-0',
             })}
             renderPreview={(palette) => (
               <span
@@ -212,7 +213,7 @@ export function AppearancePopover(p: AppearanceProps) {
               </span>
             )}
             trailingCell={
-              <button
+              <JAction
                 type="button"
                 data-cell=""
                 data-testid="theme-custom"
@@ -227,7 +228,7 @@ export function AppearancePopover(p: AppearanceProps) {
                   <Plus className="size-4" aria-hidden />
                 </span>
                 <span className="truncate text-jb-muted">{i18n.board.custom}</span>
-              </button>
+              </JAction>
             }
           />
         </Section>
@@ -237,7 +238,7 @@ export function AppearancePopover(p: AppearanceProps) {
             {FONT_CHOICES(i18n).map((f) => {
               const on = look.font === f.value;
               return (
-                <button
+                <JAction
                   key={f.value ?? 'auto'}
                   type="button"
                   role="radio"
@@ -255,7 +256,7 @@ export function AppearancePopover(p: AppearanceProps) {
                     {f.sample}
                   </span>
                   <span className={cn('truncate text-[12px] text-jb-fg', on ? 'font-semibold' : 'font-medium')}>{f.name}</span>
-                </button>
+                </JAction>
               );
             })}
           </div>
@@ -267,7 +268,7 @@ export function AppearancePopover(p: AppearanceProps) {
               const on = look.stroke === k.value;
               const Icon = k.value === 'rough' ? PenLine : k.value === 'clean' ? Square : Wand2;
               return (
-                <button
+                <JAction
                   key={k.value ?? 'auto'}
                   type="button"
                   role="radio"
@@ -279,7 +280,7 @@ export function AppearancePopover(p: AppearanceProps) {
                 >
                   <Icon className="size-3.5" aria-hidden />
                   {k.name}
-                </button>
+                </JAction>
               );
             })}
           </div>
@@ -304,7 +305,7 @@ export function AppearancePopover(p: AppearanceProps) {
           <div className="flex items-center gap-1.5 text-[12px]">
             <Info className="size-3.5 shrink-0 text-jb-faint" aria-hidden />
             <span className="min-w-0 flex-1 text-jb-faint">{i18n.board.thePublishedSiteUsesThemeFromJoploConfigTs}</span>
-            <button
+            <JAction
               type="button"
               className="jb-focus inline-flex shrink-0 items-center gap-1 rounded-[6px] px-1.5 py-0.5 font-medium text-jb-fg transition-colors hover:bg-[var(--juice-w6)]"
               onClick={() => {
@@ -314,7 +315,7 @@ export function AppearancePopover(p: AppearanceProps) {
               data-testid="appearance-copy-theme"
             >
               <Copy className="size-3" aria-hidden />
-              {i18n.board.copyTheme}</button>
+              {i18n.board.copyTheme}</JAction>
           </div>
         </footer>
       </div>

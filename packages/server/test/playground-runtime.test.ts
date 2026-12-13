@@ -27,11 +27,27 @@ describe('D88 real browser input and clock',()=>{
     write('joplo.config.ts',fixtureConfigSource(`import {config} from '@joplo-app/kit';import probe from './probe.ts';import scene3d from '@joplo-app/plugin-3d';export default config({name:'D88 fixture',theme:'clean',autoFocus:false,plugins:[probe,scene3d]});`));
     write('probe.ts',`import {definePlugin,pluginComponent} from '@joplo-app/kit/plugin';const p=definePlugin({id:'probe',title:'Probe',runtime:new URL('./runtime.ts',import.meta.url),components:{Widget:{doc:'test',interactive:true}},actions:{turn:{caption:'Turn {label}',durationMs:900,fields:{angle:{type:'number',min:0,max:180,tolerance:2}},targets:['probe:Widget']}}});export const Widget=pluginComponent(p,'Widget');export default p;`);
     write('runtime.ts',`import {defineRuntime} from '@joplo-app/kit/plugin';export default defineRuntime({id:'probe',components:{Widget:{mount(el,ctx){let latest=ctx;const button=document.createElement('button');button.textContent='Turn widget';button.onclick=e=>{e.stopPropagation();latest.act?.(latest.node.id,{type:'plugin',name:'probe:turn',data:{angle:90}});};el.append(button);const draw=c=>{latest=c;el.dataset.clock=String(c.frame.clock?.timeMs??0);const g=c.frame.gesture;el.dataset.progress=String(g?.action.type==='plugin'?g.progress:0);};draw(ctx);return{update:draw,destroy(){el.replaceChildren();}};}}}});`);
+    write('works/stock.tsx', `import {work} from '@joplo-app/kit';
+      import {changes} from '@joplo-app/plugin-ui';
+      export default work({ title:'Inventory', summary:'Two items', ...changes({
+        id:'supply', question:'How many are available?',
+        fields:{free:{label:'Available',initial:2},held:{label:'Reserved',initial:0}},
+        steps:[{key:'hold',action:'Hold two',set:{free:0,held:2},reason:'Both held',code:'$data.stock'},
+          {key:'pay',action:'Pay for one',set:{held:1},reason:'One sold'},
+          {key:'release',action:'Cancel one',set:{free:1,held:0},reason:'Back in stock'}]
+      }) });`);
+    write('works/paths.tsx', `import {work} from '@joplo-app/kit';
+      import {decision} from '@joplo-app/plugin-ui';
+      export default work({ title:'Retry', summary:'A model', ...decision({
+        id:'policy', question:'How many writes?', condition:'Response lost', action:'Retry',
+        options:[{value:'fresh',label:'New key',result:'Two writes',reason:'No match'},
+                 {value:'reuse',label:'Same key',result:'One write',reason:'Found the first reply'}]
+      }) });`);
     write('routes/page.tsx',`import {page,$} from '@joplo-app/kit';import { Stack, Group, Button, Text, TextInput, Switch, Checkbox, Radio, Select, SegmentedControl, Tabs, Accordion, ScrollArea, Box } from '@joplo-app/plugin-ui';import {Widget} from '../probe';export default page({title:'Fixture'},<Stack gap="xs" p="md"><Group><Button id="next">Next</Button><Button id="other">Other scene</Button><Button id="avatar">Profile</Button><Text id="profile" when={$.ui.profile}>Profile open</Text></Group><Group><TextInput id="name" label="Name" value={$.ui.name}/><Switch id="lamp" label="Lamp" checked={$.data.lamp}/><Checkbox id="check" label="Check"/><Select id="select" label="Select" defaultValue="a" data={[{value:'a',label:'Alpha'},{value:'b',label:'Beta'}]}/><SegmentedControl id="segments" defaultValue="a" data={['a','b']}/></Group><Group><Tabs id="tabs" defaultValue="a"><Tabs.List><Tabs.Tab id="tab_a" value="a">Tab A</Tabs.Tab><Tabs.Tab id="tab_b" value="b">Tab B</Tabs.Tab></Tabs.List><Tabs.Panel value="a">Panel A</Tabs.Panel><Tabs.Panel value="b">Panel B</Tabs.Panel></Tabs><Radio.Group id="radio" defaultValue="a"><Radio id="radio_a" value="a" label="Radio A"/><Radio id="radio_b" value="b" label="Radio B"/></Radio.Group><Accordion id="accordion"><Accordion.Item value="details"><Accordion.Control id="expand">Expand</Accordion.Control><Accordion.Panel>Expanded detail</Accordion.Panel></Accordion.Item></Accordion></Group><Group><Button id="tile">Drag tile</Button><Box id="drop" w={160} h={60}>Drop zone</Box><Button id="help">Hover help</Button><Widget id="widget"/></Group><ScrollArea id="list" h={100} w={300}><Box h={500}>Scrollable area</Box><Text id="last">Last row</Text></ScrollArea></Stack>);`);
     write('routes/spatial/page.tsx',`import {page} from '@joplo-app/kit';import {Scene3D} from '@joplo-app/plugin-3d';export default page({title:'Spatial'},<Scene3D id="home" height={400} azimuth={45} elevation={32}><Scene3D.Object id="floor" shape="floor" size={[8,0.1,6]}/><Scene3D.Object id="cube" shape="box" size={[2,2,1]} /></Scene3D>);`);
     write('features/f/feature.ts',`import{feature}from'@joplo-app/kit';export default feature({name:'F',goal:'G',cases:{},pick:'a'});`);
     write('features/f/works/a.tsx',`import{$,work,flow,free,set}from'@joplo-app/kit';export default work({title:'A',summary:'I',state:{ui:{title:''},data:{lamp:true}},free:{profile:free.click('avatar',set($.ui.profile,true))},scenarios:{rewind:flow('Rewind').scroll('list',{x:0,y:300}).scroll('list',{x:0,y:150}),plain:flow('Plain').system('Stay'),spatial:flow('Spatial',{start:'/spatial'}).act('scene3d:rotate','home',{azimuth:90,elevation:32}),main:flow('Main').click('next').type('name','Ada').toggle('lamp',false).drag('tile','drop',set($.ui.dragged,true)).hover('help',120,set($.ui.hovered,true)).scroll('list','last').act('probe:turn','widget',{angle:90}),other:flow('Other').click('other'),coordinates:flow('Coordinates').drag('tile',{x:900,y:650}),hover:flow('Hover').hover('help',120),plugin:flow('Plugin').act('probe:turn','widget',{angle:90})}});`);
-    write('harness.ts',`import ${JSON.stringify(path.join(REPO,'packages/web/src/index.css'))};import{createElement as h,useSyncExternalStore}from'react';import{createRoot}from'react-dom/client';import{projectThemes}from'@joplo-app/core';import{Stage}from ${JSON.stringify(path.join(REPO,'packages/web/src/renderer/Stage.tsx'))};import{ThemeStyles}from ${JSON.stringify(path.join(REPO,'packages/web/src/renderer/ThemeStyles.tsx'))};import{DemoController}from ${JSON.stringify(path.join(REPO,'packages/web/src/runtime/demo.ts'))};import{Overlay}from ${JSON.stringify(path.join(REPO,'packages/web/src/player/Overlay.tsx'))};import{PlaygroundNotice}from ${JSON.stringify(path.join(REPO,'packages/web/src/player/PlaygroundNotice.tsx'))};import{loadPluginRuntimes}from ${JSON.stringify(path.join(REPO,'packages/web/src/renderer/plugins.ts'))};let project,ctl,el,stage;function App(){const s=useSyncExternalStore(ctl.subscribe,ctl.getSnapshot);return h('div',{},h(ThemeStyles,{themes:projectThemes(project)}),h(Stage,{project,state:s.state,theme:project.theme,mode:'demo',animate:true,playground:s.playground,freeMode:s.freeMode,clock:ctl.clock,gesture:s.gesture,epoch:s.epoch,preview:s.preview,activeStep:s.activeStep,onStageInput:explore=>ctl.stageInput(explore),onAction:(a,n)=>void ctl.act(a,n),onNodeClick:(id,pt,o)=>void ctl.clickNode(id,pt,o),stageRef:node=>{stage=node;ctl.setStageEl(node);},zoom:{resetKey:String(s.epoch)},overlay:h(Overlay,{snap:s,stage,nextTargetId:null,setCursorEl:ctl.setCursorEl,onBackToDemo:()=>{},onDismiss:()=>{}})}),h('button',{id:'play',onClick:()=>ctl.togglePlay()},'Playback'),h('button',{id:'jump',onClick:()=>ctl.goto(0)},'Jump'),s.freeMode?h(PlaygroundNotice,{ctl,snap:s}):null);}window.fixtureStart=async(p,urls)=>{project=p;await loadPluginRuntimes(urls);ctl=new DemoController();ctl.setProject(p,1);ctl.setScenario('f.a.main');window.fixtureCtl=ctl;el=document.createElement('div');el.id='fixture';document.body.replaceChildren(el);createRoot(el).render(h(App));};`);
+    write('harness.ts',`import ${JSON.stringify(path.join(REPO,'packages/web/src/juice-layer.css'))};import ${JSON.stringify(path.join(REPO,'packages/web/src/index.css'))};import{createElement as h,useSyncExternalStore}from'react';import{createRoot}from'react-dom/client';import{projectThemes}from'@joplo-app/core';import{Stage}from ${JSON.stringify(path.join(REPO,'packages/web/src/renderer/Stage.tsx'))};import{ThemeStyles}from ${JSON.stringify(path.join(REPO,'packages/web/src/renderer/ThemeStyles.tsx'))};import{DemoController}from ${JSON.stringify(path.join(REPO,'packages/web/src/runtime/demo.ts'))};import{Overlay}from ${JSON.stringify(path.join(REPO,'packages/web/src/player/Overlay.tsx'))};import{PlaygroundNotice}from ${JSON.stringify(path.join(REPO,'packages/web/src/player/PlaygroundNotice.tsx'))};import{loadPluginRuntimes}from ${JSON.stringify(path.join(REPO,'packages/web/src/renderer/plugins.ts'))};let project,ctl,el,stage;function App(){const s=useSyncExternalStore(ctl.subscribe,ctl.getSnapshot);return h('div',{},h(ThemeStyles,{themes:projectThemes(project)}),h(Stage,{project,state:s.state,theme:project.theme,mode:'demo',animate:true,playground:s.playground,freeMode:s.freeMode,clock:ctl.clock,gesture:s.gesture,epoch:s.epoch,preview:s.preview,activeStep:s.activeStep,onStageInput:explore=>ctl.stageInput(explore),onAction:(a,n)=>void ctl.act(a,n),onNodeClick:(id,pt,o)=>void ctl.clickNode(id,pt,o),stageRef:node=>{stage=node;ctl.setStageEl(node);},zoom:{resetKey:String(s.epoch)},overlay:h(Overlay,{snap:s,stage,nextTargetId:null,setCursorEl:ctl.setCursorEl,onBackToDemo:()=>{},onDismiss:()=>{}})}),h('button',{id:'play',onClick:()=>ctl.togglePlay()},'Playback'),h('button',{id:'jump',onClick:()=>ctl.goto(0)},'Jump'),s.freeMode?h(PlaygroundNotice,{ctl,snap:s}):null);}window.fixtureStart=async(p,urls)=>{project=p;await loadPluginRuntimes(urls);ctl=new DemoController();ctl.setProject(p,1);ctl.setScenario('f.a.main');window.fixtureCtl=ctl;el=document.createElement('div');el.id='fixture';document.body.replaceChildren(el);createRoot(el).render(h(App));};`);
     write('fixture.html',`<!doctype html><style>body{margin:0}</style><script type="module">import RefreshRuntime from '/@react-refresh';RefreshRuntime.injectIntoGlobalHook(window);window.$RefreshReg$=()=>{};window.$RefreshSig$=()=>type=>type;window.__vite_plugin_react_preamble_installed__=true;await import('./harness.ts');</script>`);
     server=await createDev({projectDir:root,port:0,watch:false,log:()=>undefined});
     expect(server.payload().diagnostics.filter(d=>d.severity==='error')).toEqual([]);
@@ -137,7 +153,7 @@ describe('D88 real browser input and clock',()=>{
     await page.locator('[data-jid="tabs"] [data-jid="tab_b"]').click();expect(await page.getByText('Panel B',{exact:true}).isVisible()).toBe(true);
     await page.getByRole('button',{name:'Expand',exact:true}).click();expect(await page.getByText('Expanded detail',{exact:true}).isVisible()).toBe(true);
     await page.getByRole('textbox',{name:'Name',exact:true}).fill('local');await page.keyboard.press('Space');await page.keyboard.press('ArrowLeft');expect(await page.getByRole('textbox',{name:'Name',exact:true}).inputValue()).toBe('local ');
-    await page.locator('[data-jid="lamp"]').click();expect(await page.locator('[data-jid="lamp"] [role="switch"] > span').evaluate(el=>getComputedStyle(el).left)).toBe('2px');await page.locator('[data-jid="check"]').click();await page.locator('[data-jid="radio_b"]').click();
+    await page.locator('[data-jid="lamp"]').click();expect(await page.getByRole('switch',{name:'Lamp'}).getAttribute('aria-checked')).toBe('false');await page.locator('[data-jid="check"]').click();await page.locator('[data-jid="radio_b"]').click();
     await page.locator('[data-jid="segments"] [role="radio"]').last().click();
     await page.locator('[data-jid="select"] [role="combobox"]').click();await page.getByRole('option',{name:'Beta',exact:true}).click();
     await page.getByRole('button',{name:'Profile',exact:true}).click();expect(await page.getByText('Profile open',{exact:true}).isVisible()).toBe(true);
@@ -243,6 +259,45 @@ describe('D88 real browser input and clock',()=>{
       expect(await field.getAttribute('aria-checked')).toBe('false');
       expect(await embedded.getByTestId('playground-notice').count()).toBe(0);
       expect(await embedded.getByTestId('embed-bar').locator('[data-joplo-stage]').count()).toBe(0);
+      // Published plugin and host share Juice. The hint tracks the next exposed
+      // choice, and a local override must never carry the previous outcome's caption.
+      await embedded.goto(site.url+'index.html#/f/paths?s=paths.policy&step=1');
+      const fresh = embedded.locator('[data-jchoice="fresh"]');
+      const reuse = embedded.locator('[data-jchoice="reuse"]');
+      await fresh.waitFor({ state:'visible', timeout:5000 });
+      expect(await fresh.getAttribute('aria-pressed')).toBe('true');
+      const hint = embedded.locator('[data-joverlay="focus"]');
+      await hint.waitFor({ state:'visible', timeout:5000 });
+      const target = await reuse.boundingBox();
+      expect(Math.abs((await hint.boundingBox())!.y - target!.y)).toBeLessThan(12);
+      await reuse.click();
+      await embedded.locator('[data-jchoice="reuse"][aria-pressed="true"]').waitFor({timeout:5000});
+      await embedded.getByTestId('subtitle').getByText('Found the first reply').waitFor({timeout:5000});
+      await fresh.press('Enter');
+      await embedded.locator('[data-jchoice="fresh"][aria-pressed="true"]').waitFor({timeout:5000});
+      await embedded.getByTestId('subtitle').locator('[data-source]').first().waitFor({ state:'detached', timeout:5000 });
+      expect(await embedded.getByTestId('step-title').getAttribute('data-open')).toBe('0');
+      await embedded.getByTestId('ctl-prev').click();
+      await embedded.getByTestId('subtitle').getByText('No match').waitFor({timeout:5000});
+      await embedded.setViewportSize({ width: 390, height: 844 });
+      await embedded.goto(site.url+'index.html#/f/stock?s=stock.supply&step=2');
+      const stock = embedded.locator('[data-jid="supply"]');
+      const readout = stock.locator('[aria-atomic="true"]');
+      const values = () => readout.evaluate(el => el.innerText.replace(/\s/g, ''));
+      const seek = async (key: string) => stock.locator(`[data-jchoice="${key}"][aria-pressed="true"]`).waitFor({ timeout: 5000 });
+      await seek('pay');
+      expect(await values()).toBe('Available0Reserved2→1');
+      await embedded.getByTestId('subtitle').getByText('One sold').waitFor({timeout:5000});
+      await stock.locator('[data-jchoice="hold"]').click();
+      await seek('hold');
+      expect(await values()).toBe('Available2→0Reserved0→2$data.stockBothheld');
+      await embedded.getByTestId('ctl-prev').click();
+      await seek('hold');
+      await embedded.getByTestId('subtitle').getByText('Both held').waitFor({timeout:5000});
+      expect(await values()).toBe('Available2→0Reserved0→2$data.stock');
+      await embedded.getByTestId('ctl-prev').click();
+      await stock.locator('[aria-pressed="true"]').waitFor({state:'detached', timeout:5000});
+      expect(await values()).toBe('Available2Reserved0');
       expect(requests).toEqual([]);
     } finally {await offline.close();await site.close();}
   },120000);

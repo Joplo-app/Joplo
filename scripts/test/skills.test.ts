@@ -88,3 +88,45 @@ test('skills:build only manages skills/: stale engine files fail check and regen
   expect((await readdir(dir)).sort()).toEqual(['packages','skills']);
  } finally { await rm(dir,{recursive:true,force:true}); }
 });
+
+test('installed UI recipes work as-is in a clean project, without a template or a shared stage helper', async () => {
+  const { installFixturePlugins } = await import('./fixtures.ts');
+  const dir = await mkdtemp(join(tmpdir(), 'joplo-recipes-'));
+  const run = (...args: string[]) => {
+    const result = spawnSync(process.execPath, ['--import', 'tsx', join(root, 'packages/cli/src/bin.ts'), ...args], {
+      cwd: root, encoding: 'utf8', env: { ...process.env, JOPLO_HOME: join(dir, '.test-home') },
+    });
+    expect(result.status, result.stderr + result.stdout).toBe(0);
+    return result.stdout;
+  };
+  try {
+    installFixturePlugins(dir);
+    await mkdir(join(dir, 'works'));
+    await writeFile(join(dir, 'package.json'), '{"type":"module"}');
+    await writeFile(join(dir, 'joplo.config.ts'), `
+      import { config } from '@joplo-app/kit';
+      import ui from '@joplo-app/plugin-ui';
+      export default config({ name: 'Workshop', plugins: [ui] });
+    `);
+    run('skill', 'install', dir, '--agents-md');
+    const installed = (path: string) => readFile(join(dir, '.claude/skills', path), 'utf8');
+    const instructions = await readFile(join(dir, 'AGENTS.md'), 'utf8');
+    expect(instructions).toContain('joplo skill authoring --sections');
+    const entry = await installed('joplo/SKILL.md');
+    expect(entry).toContain('joplo skill authoring --section "Minimal standalone"');
+    expect(entry).toContain('joplo skill install');
+    expect(entry).toContain('--local --follow --json');
+    const index = await installed('joplo-plugins/SKILL.md');
+    for (const [topic, file] of [['decision', 'retry'], ['changes', 'stock']] as const) {
+      const guide = `joplo-plugin-ui/topics/${topic}.md`;
+      expect(index).toContain(`[ui/${topic}](../${guide})`);
+      const code = /\x60{3}tsx\n([\s\S]*?)\n\x60{3}/.exec(await installed(guide))?.[1];
+      expect(code).toContain('export default work(');
+      await writeFile(join(dir, 'works', file + '.tsx'), code!);
+    }
+    expect(run('check', dir)).toContain('0 error, 0 warning');
+    expect(run('skill', 'install', dir, '--agents-md')).toContain('Already up to date');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 30000);

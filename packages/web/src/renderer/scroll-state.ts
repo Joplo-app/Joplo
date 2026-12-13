@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import type { Scenario } from '@joplo-app/core/runtime';
+import { rectOf } from './rect';
 
 export function scrollTarget(root: HTMLElement, target: string): HTMLElement | null {
   const node = root.querySelector<HTMLElement>(`[data-jid="${CSS.escape(target)}"]`);
@@ -10,7 +11,7 @@ export function scrollPoint(scroller: HTMLElement, to: string | {x:number;y:numb
   if (typeof to !== 'string') return to;
   const element = scroller.querySelector<HTMLElement>(`[data-jid="${CSS.escape(to)}"]`);
   if (!element) return null;
-  const box = scroller.getBoundingClientRect(), dest = element.getBoundingClientRect();
+  const box = rectOf(scroller), dest = rectOf(element);
   const scale = box.width / scroller.offsetWidth || 1;
   return { x: scroller.scrollLeft + (dest.left - box.left) / scale, y: scroller.scrollTop + (dest.top - box.top) / scale };
 }

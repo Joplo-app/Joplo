@@ -3,3 +3,93 @@
  * while `@layer utilities` still overrides Juice cleanly without !important. */
 @layer theme, base, components, utilities;
 @import "@tokenroll/juice/scoped.css" layer(components);
+
+@layer components {
+  /* Complex hit targets retain their own grid, timeline or menu geometry. */
+  .j-btn.jb-action {
+    min-height: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    letter-spacing: inherit;
+    gap: 0;
+    text-align: inherit;
+  }
+  .jb-action > .j-btn-content { display: contents; }
+  .j-btn.jb-action:is([data-card-open], .absolute):hover:enabled { background: transparent; }
+  .jb-segmented.j-seg { padding: 3px; min-height: 0; }
+  .jb-segmented .j-seg-btn { white-space: nowrap; text-wrap: nowrap; font-size: 13px; min-height: 0; height: 100%; }
+}
+
+/* Resolve from the current work, including custom themes and dark stages inside
+ * a light board. Host controls and stage controls never share a palette. */
+@layer components {
+  .jstage, .jtheme {
+    --juice-ink: var(--jp-ink);
+    --juice-card: var(--jp-surface);
+    --juice-bg: var(--jp-bg);
+    --juice-canvas: var(--jp-subtle);
+    --juice-font-ui: var(--jp-font);
+    --juice-font-mono: var(--jp-font-mono);
+    --juice-signal: var(--jp-info);
+    --juice-danger: var(--jp-danger);
+    --juice-warn: var(--jp-warn);
+    --juice-ok: var(--jp-ok);
+    --fill-on: var(--jp-ink);
+    --fill-slab: var(--jp-surface);
+    --juice-soft: color-mix(in srgb, var(--fill-on) 78%, var(--fill-slab));
+    --juice-mute: var(--jp-muted);
+    --juice-faint: var(--jp-faint);
+    --juice-edge: var(--jp-line);
+    --juice-w4: color-mix(in srgb, var(--fill-on) 4%, var(--fill-slab));
+    --juice-w6: color-mix(in srgb, var(--fill-on) 7%, var(--fill-slab));
+    --juice-w12: color-mix(in srgb, var(--fill-on) 12%, var(--fill-slab));
+    --juice-w20: color-mix(in srgb, var(--fill-on) 20%, var(--fill-slab));
+  }
+  .jstage .j-btn-content {
+    flex-direction: inherit;
+    justify-content: inherit;
+    align-items: inherit;
+    width: 100%;
+    max-width: 100%;
+  }
+  .jstage .j-btn[role="tab"] { padding: 0; min-height: 0; }
+  .jstage .j-btn[role="option"] { justify-content: flex-start; }
+  .jstage .j-input-box > .j-input { box-shadow: none; }
+  .jstage [data-striped="true"] .j-slider-rail > div {
+    background-image: repeating-linear-gradient(45deg, #fff4 0 6px, transparent 6px 12px);
+  }
+  .jstage [data-jcontrol] > .j-field { width: 100%; min-width: 0; }
+  .jstage .j-textarea-box textarea { min-height: 0; }
+}
+
+/* A theme switch is a viewer action. Stage time may be frozen and must not
+ * strand controls half way between palettes. Motion inside the scene is still
+ * driven by the engine. Host controls retain the normal Juice feedback. */
+.jstage :where([class^="j-"], [class*=" j-"], .j-checkbox path) {
+  transition: none;
+}
+.jstage[data-jstill] :is(.j-skeleton, .j-spinner, .j-btn-spinner) { animation: none; }
+/* The keycap bevel otherwise rasterizes differently after a camera pan. */
+.jstage .j-btn[data-variant="primary"] { box-shadow: none; transform: translateZ(0); }
+
+/* Reserve a separate row for secondary controls on a phone-sized board. */
+[data-small] .jb-dock-slab {
+  flex-wrap: wrap;
+  height: auto;
+  padding: 6px 8px;
+  row-gap: 4px;
+}
+[data-small] [data-dock-tools] {
+  width: 100%;
+  justify-content: center;
+  overflow-x: auto;
+  min-height: 40px;
+}
+[data-small] [data-compact] { justify-content: flex-end; }
+[data-small] .jb-topbar-surface { gap: 4px; padding-inline: 8px; }
+[data-small] [data-topbar-actions] { gap: 4px; }
+[data-small] .jb-dock-slab .j-btn { min-height: 34px; }
+.jstage :is(.j-switch, .j-select-trigger) {
+  transform: translateZ(0);
+}
