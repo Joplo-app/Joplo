@@ -90,6 +90,8 @@
 [data-small] .jb-topbar-surface { gap: 4px; padding-inline: 8px; }
 [data-small] [data-topbar-actions] { gap: 4px; }
 [data-small] .jb-dock-slab .j-btn { min-height: 34px; }
-.jstage :is(.j-switch, .j-select-trigger) {
+/* Keep control edges and tab labels on the same compositing layer across focus,
+ * scroll restoration and camera movement, including fractional line heights. */
+.jstage :is(.j-input-box, .j-switch, .j-select-trigger, .j-btn[role="tab"]) {
   transform: translateZ(0);
 }
