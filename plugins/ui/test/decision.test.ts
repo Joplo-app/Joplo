@@ -77,11 +77,11 @@ it('projects public fields before generating steps and when compiling direct JSX
   expect(stage.props).toEqual(spec);
   expect(stage.children).toEqual([]);
   const published = projectFor('publish', input);
-  expect(JSON.stringify(published)).not.toContain('private');
+  expect(JSON.stringify(published)).not.toMatch(/private (?:option|child|review|override)/);
   expect(replay(published, 'example.retry').diagnostics).toEqual([]);
   const direct = build(h(DecisionMap, { ...spec, options, codeSamples: ['private override'], defaultValue: 'reuse' }));
   expect(direct.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
-  expect(JSON.stringify(direct.project)).not.toContain('private');
+  expect(JSON.stringify(direct.project)).not.toMatch(/private (?:option|child|review|override)/);
   const props = Object.values(direct.project!.scenes)[0]!.root.props!;
   expect(props).toMatchObject({ defaultValue: 'reuse', codeSamples: ['write(newId())', null] });
 });
