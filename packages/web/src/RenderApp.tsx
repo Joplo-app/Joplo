@@ -307,7 +307,9 @@ export function RenderApp() {
   const sc = data.project.scenarios[scenarioId];
   const next = sc && !data.state.completed ? sc.steps[data.state.position] : undefined;
   const plan = cameraFor(data.project, sc ? scenarioId : null, data.state.position, null);
+  const subtitle = spokenSubtitleFor(sc, data.state.position, null, i18n, data.project);
   return wrap(<Stage
+      visibleSubtitle={subtitle?.text}
       sampling={sampling} frameReadiness={frameReadiness}
       viewportOverride={logicalViewport}
       project={data.project}
@@ -322,7 +324,7 @@ export function RenderApp() {
       stageRef={setStage}
       camera={plan.spec}
       sceneId={plan.sceneId}
-    />, { subtitle: spokenSubtitleFor(sc, data.state.position, null, i18n, data.project), title: stepTitleFor(sc, data.state.position, null, data.state.completed, i18n) },
+    />, { subtitle, title: stepTitleFor(sc, data.state.position, null, data.state.completed, i18n) },
     { scenarioId, position: data.state.position, cover: coverShown(sc, data.state.position, false, null) ? coverFor(data.project, scenarioId, i18n) : null, animate: false },
   );
 }
@@ -473,6 +475,7 @@ function RecordStage({ sampling,frameReadiness, viewportOverride, project, proje
   if (!snap.state) return null;
   return <EngineClockContext.Provider value={ctl.clock}>{wrap(
     <Stage
+      visibleSubtitle={hide.has('subtitles') ? undefined : subtitle?.text}
       sampling={sampling} frameReadiness={frameReadiness}
       viewportOverride={viewportOverride}
       project={project}

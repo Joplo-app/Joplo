@@ -1,3 +1,4 @@
+import { JAction } from '@/lib/juice';
 import { useI18n } from '../i18n/context';
 /**
  * 幕布（D61）：盖在整个舞台区域上的一层，不进设备外框（手机层也铺满舞台）。只有两种内容：
@@ -170,7 +171,7 @@ function SceneCover({ cover, k, onStart }: { cover: CoverContent; k: number; onS
           ))}
         </ul>
         {onStart ? (
-          <button
+          <JAction
             type="button"
             onClick={() => {
               playJuiceSound('tap');
@@ -182,7 +183,7 @@ function SceneCover({ cover, k, onStart }: { cover: CoverContent; k: number; onS
             data-testid="cover-start"
           >
             {btnFace}
-          </button>
+          </JAction>
         ) : (
           <span aria-hidden className={`${btnCls} mt-1`} style={btnStyle} data-testid="cover-start">
             {btnFace}
@@ -259,7 +260,7 @@ function EntryCoverView({ cover, entry, k, onStart }: { cover: CoverContent; ent
           ))}
         </ul>
         {onStart ? (
-          <button
+          <JAction
             type="button"
             onClick={() => {
               playJuiceSound('tap');
@@ -271,7 +272,7 @@ function EntryCoverView({ cover, entry, k, onStart }: { cover: CoverContent; ent
             data-testid="cover-start"
           >
             {btnFace}
-          </button>
+          </JAction>
         ) : (
           <span aria-hidden className={`${btnCls} mt-1`} style={btnStyle} data-testid="cover-start">
             {btnFace}

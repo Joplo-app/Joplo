@@ -1,3 +1,4 @@
+import { JAction } from '@/lib/juice';
 import { useMedia } from '../runtime/useMedia';
 import type { Text } from '../i18n/messages';
 import { LocalText } from '../i18n/LocalText';
@@ -386,7 +387,7 @@ export function VoicePanel({ api, onManage }: { api: Pick<VoiceApi, 'state' | 'p
     const checked = checkedId === id;
     const testid = `voice-source-${id ?? 'browser'}`;
     return (
-      <button
+      <JAction
         key={testid}
         type="button"
         role="radio"
@@ -406,7 +407,7 @@ export function VoicePanel({ api, onManage }: { api: Pick<VoiceApi, 'state' | 'p
         <span className={cn('min-w-0 flex-1 truncate', p?.unsupported && 'text-jb-muted')}>{nameOf(p)}</span>
         {p?.kind === 'cloud' ? <Badge className="shrink-0 px-2 py-0.5 text-[10.5px]">{i18n.board.voiceRecommended}</Badge> : null}
         {noteOf(p)}
-      </button>
+      </JAction>
     );
   };
 
@@ -465,11 +466,11 @@ export function VoicePanel({ api, onManage }: { api: Pick<VoiceApi, 'state' | 'p
                 const url = sampleOf(v);
                 return (
                   <li key={v.id} className={cn('flex items-center gap-1.5 rounded-[8px] px-2 py-1', on ? 'bg-jb-selected' : 'hover:bg-jb-hover')}>
-                    <button type="button" className="jb-focus min-w-0 flex-1 truncate rounded-[4px] text-left text-[12.5px]" aria-pressed={on} onClick={() => void api.setVoice(v.id)} data-testid={`voice-pick-${v.id}`}>
+                    <JAction className="jb-focus min-w-0 flex-1 truncate rounded-[4px] text-left text-[12.5px]" aria-pressed={on} onClick={() => void api.setVoice(v.id)} data-testid={`voice-pick-${v.id}`}>
                       {on ? '✓ ' : ''}
                       {current.kind === 'cloud' ? voiceLabel(v, v.id, voiceLocale) : v.name}
                       <span className="text-jb-faint"> · {genderLabel[v.gender]}</span>
-                    </button>
+                    </JAction>
                     {url ? <Btn icon={sample.playing === v.id ? <Square className="size-3" /> : <Play className="size-3" />} label={i18n.board.voicePreview} iconOnly size={28} variant="ghost" onClick={() => sample.play(v.id, url)} data-testid={`voice-sample-${v.id}`} /> : null}
                   </li>
                 );

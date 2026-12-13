@@ -4,128 +4,53 @@ description: Author playable, interactive shows with Joplo when the user wants t
 ---
 # Joplo
 
-Joplo shows are playable, interactive pieces your agent writes in code: compare feature options, explain how a system runs, or show what happened. Share them by link or embed their player. It is a player for pre-declared scenarios, not a free-form app prototype with persistent data or real backend logic, and not a slide or PPT tool: you write the screens and scripted scenarios in TSX, the local board plays them step by step, and reviewers compare options and leave feedback.
-Structure: a project is a portfolio of works; a work has slices (scenarios), and a slice has steps. Every work has a cover and enters the home page. Capabilities combine: feature review groups alternative works (options) with cases, coverage, rules and a pick; sequencing connects chapters; draft keeps a standalone work out of publication.
-A step is one user action (.click / .type / .select / .press / .drag / .hover / .scroll / .act) or system event plus its visible effects (set, toast, go, done). Results and errors come from these effects, not from real logic or a backend.
-During playback, the first picture-changing stage input pauses and applies that same input. Hover does not pause; blank clicks only pause without an exploration notice. Matching the next action advances the script and stays stopped; another reachable scenario asks to switch (default before the action; actionEntry: 'after' consumes it on confirmation); native controls and declared free reactions change only a local playground. Play, jump, scenario change and reset discard exploration. Screenshots, video and deep links always use scripted state.
-work() is the only work entry point. Use work() + chapter() in works/<key>.tsx for a standalone show; compare feature options with feature() + work() in features/<f>/works/<key>.tsx. The UI calls these alternative works options. Both can coexist. Standalone works need no pick; draft: true excludes them from build and share. Publish one entry with --work <key>; feature publication still uses pick.
-North star: maximize accurate, transferable, verifiable human understanding per unit time under strict fact fidelity and decision safety — never optimize for completion rate, animation count, or confidence theater. Clarity does not prove correctness, fluency does not prove certainty, and a polished simulation never replaces real tests or source review.
+Joplo is a player for pre-declared scenarios, not a free-form app prototype. Author TSX in a project with joplo.config.ts. Each work contains scenarios or chapters. Each step pairs an action or event with a visible result.
+North star: can a viewer predict the next result, explain why and check the evidence? A simulation demonstrates the rules you supply. Label assumptions and distinguish them from observed execution.
 
 ## When to use
-- The user wants to think a feature through before building it: a prototype, a clickable demo, A/B options, edge cases, or a walkthrough for product, design, or review.
-- The user wants to compare how a feature changed between two versions or in a PR (see npx joplo skill diff).
-- The user wants an explainer, tutorial, science piece, or news explainer that plays like a video (narration, chapters, animated graphics): read .claude/skills/joplo-plugins/SKILL.md and the relevant installed plugin skill first.
-
-## When not to use
-- Explanations that fit cleanly in one sentence, a short text note, a static diagram, or a plain code diff: choose the lowest-friction medium that preserves accuracy instead of forcing a show.
-- Production UI code or real backends: Joplo demos are scripted; nothing runs real logic.
-- Apps that must persist audience edits or execute real backend logic. Local typing and controls are supported only as disposable exploration.
-- Slide decks, pitch decks, or text-and-bullet presentations with no product behavior or animated explanation to show: use a slides tool instead.
-- Editing real video footage: media plugins add background sound, but Joplo is not a footage editor.
-- Confidence theater meant to prove an agent right: viewers keep full authority to inspect sources, question assumptions, and reject proposals.
+Use a playable explanation when timing, exploration or comparison helps someone decide. Prefer a short answer or a plain diff if it carries the whole point. Use other tools for production behavior, persistent user data, slides or footage editing.
 
 ## Quick start
-```sh
-npx joplo@latest init demo                            # compare feature options (default starter)
-# Or: npx joplo@latest init demo --template work        # one standalone show
-cd demo && npm install                                # an existing project uses its installed npx joplo
-npx joplo check                                        # compile and validate; fix until 0 errors
-npx joplo dev                                          # stdout: the board URL; stderr: the feedback command for agents
-npx joplo feedback watch . --local --follow --json     # in its own long-running shell: reviewer feedback as NDJSON
-```
-Templates download from github:Joplo-app/joplo-templates/<name> (default branch, default name starter); new names need no CLI release. Missing names link to https://github.com/Joplo-app/joplo-templates. Templates are maintained manually, separately from releases, for the latest published CLI; older CLIs are not guaranteed. Init fills version placeholders with its own version; for offline recovery use --template <local path>. See npx joplo skill authoring for name priority and download checks.
-Run dev and the follower in separate long-running shells. dev keeps the board live: every saved edit recompiles and refreshes it.
+From the directory containing joplo.config.ts, run npx joplo skill to see enabled recipes. Read one with npx joplo skill <topic>. A complete plugin recipe can replace the custom scaffold. For a long guide, list headings with --sections and pass --section "heading" for just that part. Offline, open .claude/skills/joplo-plugins/SKILL.md.
+
+- **Same event, different rules** — Hold the input fixed and show the alternatives together. Choose a comparison recipe that generates playback from the same options.
+- **One object over time** — Start with its values. Record only what changes at each step. Keep names in place and show the previous value next to the new one.
+- **System or code change** — Trace one input through the smallest relevant code and show its observable effect. For consequential or multi-source claims, use the claim ledger and information-loss ledger in [story](./topics/story.md).
+- **Feature review** — Start with [cases](./topics/cases.md) and the actual user goal. For feedback on an existing work, use joplo-feedback.
 
 ## Workflow
-1. No joplo.config.ts yet: npx joplo@latest init <dir> for feature comparisons, add --template work for a standalone show, or use . for the current directory, then npm install there (versions are pinned). Agent and Git files (.git, .gitignore, .agents, .claude, AGENTS.md, skills-lock.json) do not count as content; other existing files need init . --keep, which only adds missing files. init skips these skills when the same version is already installed and never overwrites edited ones. In an existing Joplo project, use its installed npx joplo.
-2. Choose the starting template: compare feature options with npx joplo init <dir> (or --template starter); make one show people can play, pause and try with npx joplo init <dir> --template work. Bare names select built-ins, never a same-named local directory; use --template ./work for a local folder. Names matching [a-z0-9][a-z0-9-]* select directories in the template repository default branch, without version tags. Init installs engine skills and AGENTS.md, preserving any bundled plugin guides; after installing dependencies run skill install.
-3. Read npx joplo skill authoring and choose the capabilities; for feature review read cases before asking the user about edge cases; demo and installed plugin skills as needed.
-4. Compile the narrative plan before coding (npx joplo skill story): first confirm a show beats plain text, a static graphic, or a raw diff; then write a compact author plan (narrative-plan.yaml or BEAT_SHEET.md, never forcing viewers to read raw planning tables) with audience, observable goal, a claim ledger and information-loss ledger, required prerequisites, and per-beat visible budgets. Share only a concise goal/assumption summary when decisions are open.
-5. With minimal code, start with one happy path and one error-and-recovery scenario on the smallest screen that proves the state change (add option B only when a genuine trade-off is open; defer extra pages, voice, and polish until after the first board check); for a standalone work start with one short chapter.
-6. Run npx joplo check, then npx joplo dev; confirm typing, clicks, and layers really behave as intended in the board.
-7. Extend to every option and every case agreed with the user for feature review, or to the agreed chapters for a standalone work; run check until 0 errors and pass the P0 epistemic-fidelity and comprehension gates in story before handing over.
-8. Required after every round of development: before handing off, read npx joplo skill review and start npx joplo feedback watch [dir] --local --follow --json in its own shell (joplo dev prints this exact command); only then give the user the board URL dev printed. Never hand off with only a URL, and never end your response without a running watcher (use --once below). While they test, read its output with short waits (about 1–5s) and acknowledge each feedback right away; do not wait for approval or process exit. If you end your response while they test, add --once so the watcher exits (and wakes a host that resumes on background exit) on the first event, then resume with --since. Receive and apply review results with the joplo-feedback skill.
-9. Only when the user asks to share or publish: npx joplo share --private --no-review --format json publishes picked options; npx joplo share --private --review also publishes a separate, always-private link containing every option for reviewers (data.review.url); data.url is the main link. For scoped review results with data.mode = review, only the private review was published and its link is data.url; read skill publish for this boundary. Confirming an option in the board is not a publish request. To share part of the project, add --scenario <scenario id> or --work <entry key> (repeatable): everything else stays out of the uploaded files; tell the user about any data.scope.borrowed items.
-
-## Show real state and mechanisms, not slide bullets
-Every step does concrete cognitive work through visible state, structure, or a causal trace (never a deck of bullet points). Static comparisons, code diffs, and deliberate holds are valid whenever inspection beats motion.
-- Compose across enabled plugins by intent: read .claude/skills/joplo-plugins/SKILL.md and npx joplo components before writing TSX, and pick specialized primitives only where they clarify the current beat — never stack multiple plugins or extra chrome onto frame one.
-- Feature: show Ana typing the email, clicking Send, the row appearing as Pending, and Leo opening the link rather than listing those steps as bullets.
-- Backend or architecture: reveal only the nodes and hops needed for the current failure or mechanism, beside the affected UI state.
-- Comparison: run options A and B on the same concrete input and shared scale, or compare architecture paths side by side on identical axes.
-- State or lifecycle: bind a lifecycle view to state so transitions move visibly as events happen.
-- Reserve .card() transition steps for openings, endings, time jumps, or role switches; put explanations in captions, explain(), and narrate(). Worked example: npx joplo skill story.
+1. Only for a new project, run npx joplo@latest init demo --template work for a standalone show (omit --template work for feature review), then cd demo && npm install && npx joplo skill install. In an existing project use its local CLI and keep its conventions.
+2. Read the smallest matching recipe from npx joplo skill. For a custom standalone work, start with npx joplo skill authoring --section "Minimal standalone". Write work() in works/<key>.tsx. Use draft: true to keep it out of builds and shares.
+3. Try the hardest moment first. For one explanation, make a short chapter. For feature review, agree on cases with the user, then build one happy path and one error-and-recovery scenario. Put alternative works under features/<id>/works/ only for real trade-offs.
+4. Run npx joplo check and fix errors at their source. Start npx joplo dev. Play, pause, try a different action and replay. Check the actual viewport, key frames, labels, contrast and clipping. For motion, inspect a real transition with npx joplo render --film. A contact sheet alone misses cuts and freezes.
+5. Extend to every option and case or chapter in scope. Check again. Verify the result against the source and test what happens if a premise changes. Report what remains untested.
+6. Before handing over the board URL, start the local reviewer below. Use npx joplo share only with explicit authorization covering the target, public or private visibility and whether to include a private review version. Read npx joplo skill publish first.
 
 ## Review live with the user
-Required: whenever you finish a round of development the user will look at, start the follower below before handing off, even for small changes and even if the user did not ask for a review. A hand-off without a running watcher loses their feedback.
-The user reviews in the board: they click through scenarios, write comments with the board's native feedback icon, and may confirm (approve) an option. You receive each event the moment it is saved.
-1. Start npx joplo feedback watch <dir> --local --follow --json in its own long-running shell (joplo dev prints this exact command; the board's feedback panel can copy it too). One follower covers every option of the project and attaches by itself to the new round each source edit opens.
-   Successful dev startup registers review rounds before printing the ready link; no browser visit is required. Each invocation owns an independent project service, discovers it through <projectDir>/.joplo/server.json and automatically finds a free port from 4790. Keep this project's dev terminal running; other projects and older boards cannot host or block it. Fix compile errors before starting watch. There is no idle expiry: inspect feedback list --local --all --json for closing reasons.
-2. Then give the user the board URL that dev printed (do not assume port 4790) and point them to the native feedback icon. If they want to drive the UI themselves, only give the link.
-3. While they test, read the follower's output with short waits (about 1–5 seconds). Each stdout line is one JSON event (feedback, approved, closed) carrying eventId, workId, sessionId and context (route, scenario, step, source); deduplicate by eventId. A background shell alone does not wake an idle agent: stay in a receive loop, and do not claim you are still listening after ending your response unless the host can resume you.
-   - If you will end your response while the user tests, and your host wakes you when a background command finishes (a host configured to resume on process exit does): run the follower in the background with --once added. It exits 0 on the first feedback or approval, which wakes you. Handle the events, then start it again with --since <createdAt of the last event> (the exit message prints this exact command) so nothing is replayed or lost. Without such a host, tell the user to message you after they confirm.
-4. On feedback, acknowledge the actual text and its page/step right away, in the reviewer's language, then keep listening. Change the demo only when the user asked for changes; after edits, run npx joplo check. closed (source_changed) is then expected and the follower moves to the new round.
-5. approved confirms that option version only: it is not proof the feedback was implemented and not permission to publish. The follower ends with exit 1 only when the board stops (restart dev, then the follower) or 130 on Ctrl+C.
-Exact-session watching, Share polling, and applying pick / rule / question decisions: joplo-feedback skill and npx joplo skill review.
-
-## Other ways to work together
-- Pointing at something: after the user Alt+clicks a board element, run npx joplo selection and edit only that location.
-- Designing a product with Joplo itself: keep one project with stable feature IDs and multiple works/scenarios (repository example: examples/joplo). Preserve actual evidence and label historical reconstructions; never invent review or approval history. Public design narration must be curated into visible scenarios because build strips private authoring fields. Details: npx joplo skill authoring.
-- CI publication (only when authorized): separate PR comparison previews from the fixed main share, isolate credentials from author-code builds, and verify actual workflow runs after activation. A PR preview is published only while the PR is still open, so do not merge before its comparison link appears. Details: npx joplo skill diff.
-- Comparing versions or a PR: read npx joplo skill diff. Preserve stable .key() identities, treat repeated candidates as uncertain, and build two real publish versions. If an embedded player changes scenario independently, use Realign and wait for both target positions before resuming. Use prepare → uncredentialed build → trusted publish only within the user's authorized scope.
+Read npx joplo skill review. Start npx joplo feedback watch --local --follow --json in its own shell in the same project before sending the exact link printed by dev. Point out the board feedback icon.
+During live review, read events every 1–5 seconds and acknowledge the text and location immediately in the reviewer’s language. If ending the turn during review, start the watcher with --once, then resume with --since after the first event. Background output alone does not wake every agent. Never claim live monitoring without reading events.
 
 ## Common pitfalls
-### Authoring, visual craft & plugins
-- Never pass off mocked, simulated, or illustrative models as observed real execution or passing production/concurrency tests: tag each claim's evidence kind (source_fact, observed_execution, inference, proposal, illustrative_model, unknown), label unrun tests not_run, and never hide decision-critical risks or limitations for dramatic suspense. See npx joplo skill story.
-- Never silently upgrade an early simplified model into a finer one: when refining a concept or abstraction layer, state explicitly what still holds and where the earlier simplification breaks down. See npx joplo skill story.
-- Do not hand-roll raw HTML boxes or repeated text panels when enabled plugins already provide specialized primitives: read .claude/skills/joplo-plugins/SKILL.md and npx joplo components first, combine multiple plugins across beats (and add missing companion plugins when needed), and fix STAGE_RAW_HTML_HEAVY / WORK_TEXT_ONLY_STAGE / SCENE_TEXT_ONLY_SLIDE hints. See npx joplo skill story.
-- Pass the swap-order anti-PPT test and zero-click bridge rule: if swapping 3 panels leaves the argument intact, rebuild that screen as causal motion, a counter-example, or fixed-domain proportional geometry; unfold load-bearing terms inline on stage before naming them rather than offloading them to tooltip detours. See npx joplo skill story.
-- Components outside the enabled set may exist as companion plugins: check .claude/skills/joplo-plugins/SKILL.md, install the npm package at the matching version, add it to config({ plugins }), rerun npx joplo skill install, and read npx joplo skill <plugin id>. See npx joplo skill plugins.
-- when takes a condition, not a boolean: when={eq($.ui.mode, 'code')}, never when={mode === 'code'}; for values known while writing use {flag && <X/>}. See npx joplo skill authoring.
-- Every interactive element needs a flow step, disabled={true} with disabledReason, or unmodeled; otherwise check warns UNBOUND_INTERACTIVE. See npx joplo skill check.
-- Callback functions do not run at playback: onClick accepts documented data effects (set, push, toast, go, uses, mock), never JS functions; other behaviors belong in flow steps and work.free. See npx joplo skill authoring.
-- Rules you assume stay origin ai_assumption, status pending; never mark them confirmed for the user. See npx joplo skill cases.
-- HAPPY_PATH_ONLY applies only to feature review: for a standalone explainer use work() + chapter(), with no cases or uses(); do not invent failure scenarios. See npx joplo skill check.
-- For multimodal stories, list assets and licenses first, prove one real asset in a playable chapter, then extend the batch within the agreed spending limit. Keep source claims separate from interpretations. See npx joplo skill story.
-- For generated binary assets, first look for CC0/public-domain material; use an enabled generation plugin for gaps. Run resources --dry-run before spending; check/build/render never generate paid artifacts. Commit outputs and metadata, keep keys local. See npx joplo skill plugins.
-- For background audio use a media plugin: enable it explicitly, read its skill, place play/stop in steps, and verify sound after a viewer gesture; local resource failures are warnings. See npx joplo skill plugins.
-- Collect reusable assets before drawing complex visuals; keep source URLs, authors, licenses and changes in assets/SOURCES.md, and verify bundled fonts and samples separately. See npx joplo skill story.
-
-### Playback, assets & media
-- Pilot the single hardest beat first and pass optical layout audit: lock safe areas, semantic colors, and CJK/Latin/numeral type roles, render one dense beat with real longest copy, and fix every TEXT_OVERLAP, LINE_CROSSES_TEXT, and TEXT_CLIPPED finding from --audit-layout before scaling chapters; keep units beside values and avoid lazy middle-dot term lists. See npx joplo skill demo.
-- Full-height layouts squeeze tables and forms: rows exist in the DOM but are cut off on screen; show 5–8 rows or move the table to its own layer. See npx joplo skill demo.
-- Deep links use short params ?o=&c=&s=&step=&l= (l is the layer key and pins that layer, so later steps stop switching layers; layer= is ignored); wait for rendering before screenshots. See npx joplo skill demo.
-- Prepared narration/dialogue uses narrate(text, { audio: asset(...) }) or say(text, { role, audio: localResource(...) }); explicit audio never calls TTS or counts generation characters. Use hold('voice', { pad: 0.4 }) / hold('audio', ref) for measured-or-estimated audio dwell; check and outline identify the source; see demo before lining up tracks. See npx joplo skill demo.
-- Required for short films and explainers: static storyboards cannot show hard cuts or frozen pictures. Run npx joplo render <dir> --scenario-id <first chapter> --film --chain, fix unintended CUTs, and for long STILL runs while narration keeps speaking add progressive stage content (reveal a detail, highlight/callout, or split into visual sub-beats) instead of adding subtle camera drift/nudges just to dodge STILL; watch --video once before handing over (render supports --viewport/--no-frame, --crop and public --frames-out/--timeline; --video takes --width/--height, --voice, --clean and --srt for publishing; see joplo skill demo). See npx joplo skill demo.
-- For audience exploration, use native UI controls or work.free; keep deterministic results in flow steps. Read demo before using drag, hover, scroll or plugin actions. See npx joplo skill demo.
-
-### Review, voice & publishing
-- Each joplo dev [dir] starts an independent project service: default port 4790 automatically skips occupied ports, explicit --port is strict, and discovery is <projectDir>/.joplo/server.json. Use the printed URL and the same directory for local controls; other projects and older boards do not host this project. User-level ~/.joplo/ still holds credentials, appearance and voice configuration. See npx joplo skill review.
-- Finishing development is not the end: always start npx joplo feedback watch [dir] --local --follow --json (add --once if you will end your response) before you give the user the board URL, and keep receiving their feedback. See npx joplo skill review.
-- CHOICE_REQUIRED (exit 2): ask both publishing questions; never fix it by silently adding --private --no-review, and do not reuse the previous invocation. See npx joplo skill publish.
-- Public portfolio work and the always-private review version are two separate links: give reviewers data.review.url, the audience data.url. See npx joplo skill publish.
-- Required: before every share, ask the user public or private AND whether to also publish a review version. Never choose for them or reuse a previous choice; CI must pin both flags in its workflow. See npx joplo skill publish.
-- Public shares enter the portfolio and search engines: write the project name, description, and feature goals and work summaries as search-result content; exclude unpublished information. See npx joplo skill publish.
-- Never invent or set an access password for the user: ask them to type it in their own terminal or set JOPLO_SHARE_PASSWORD; never put passwords in command history, files, or conversation summaries. Private Pro shares accept --password; omit both password flags to preserve protection. See npx joplo skill publish.
-- Never share or deploy without the user's go-ahead. Free links no longer expire, but every live share counts toward account storage; on QUOTA_EXCEEDED (exit 6), report error.details and never auto-clean. share delete is only for an explicitly requested deletion: confirm interactively or require --yes in automation. See npx joplo skill publish.
-- Local board/voice management uses the running board's real API, not fake playback. Keep full provider keys out of output: voice key set reads hidden input or JOPLO_VOICE_KEY; key test may call the provider, and key delete/share delete/board remove need confirmation or --yes. See npx joplo skill publish.
-- Joplo Cloud narration spends the user's characters: run npx joplo voice --work <work-id> --dry-run (omit --work for all; --scenario follows continuing predecessors), inspect per-step details, use narrate(false) for silent steps, and tell them the estimate before a large batch; on TTS_QUOTA_EXCEEDED (exit 7) keep what was made, pass on error.details.usageUrl, and never retry in a loop or buy for them. See npx joplo skill publish.
-- AiHubMix, OpenAI-compatible gateways and custom HTTP voice providers are gone: VOICE_UNSUPPORTED means ask the user to switch to Joplo Cloud narration, OpenAI or ElevenLabs (old audio still plays and ships); never hand-edit ~/.joplo/voice/profiles.json. See npx joplo skill publish.
-- Playing a demo never generates Joplo Cloud narration (it would spend characters): steps without audio use the browser voice until the user clicks Generate missing audio or you run npx joplo voice with their go-ahead. See npx joplo skill publish.
-- Re-sharing with the default voice keeps valid local clips plus reusable published clips, even when their voices differ (automatic captions must still match current text in the clip language; stale audio is excluded); an old custom provider named cloud stays unsupported until the user explicitly chooses official Joplo Cloud (use voice.profile: 'Joplo Cloud' when config owns the selection). See npx joplo skill publish.
+- Only enabled plugins supply stage components. Check npx joplo components <Name> for props. After changing config.plugins or dependencies run npx joplo skill install. Inspect local edits with --diff before resolving conflicts. See npx joplo skill plugins.
+- Use data effects instead of JS callbacks. Use when={eq($.ui.mode, "open")} for runtime predicates. Give each control a step, a local reaction, disabled with disabledReason, or unmodeled. See npx joplo skill authoring.
+- A matching next action can advance the script. Native edits and work.free are local. Play, jump and reset discard exploration. Deep links and renders use scripted state. See npx joplo skill demo.
+- Use stable .key() identities across edits. Keep ambiguous matches uncertain and compare actual builds. See npx joplo skill diff.
+- For an Alt+click selection, run npx joplo selection and limit edits to the returned location. See npx joplo skill selection.
+- Keep assumed rules pending. Approval confirms that option version only. It neither applies feedback nor grants publication rights. See npx joplo skill cases.
+- Inspect clipped content in a browser even if check passes. Keep labels and units visible without sound or motion. Derive captions and visuals from the same facts. See npx joplo skill check.
+- Track asset licenses. Before paid generation, preview scope with npx joplo resources --dry-run or npx joplo voice --dry-run and obtain authorization for the spend. Never expose keys or passwords. See npx joplo skill publish.
+- CHOICE_REQUIRED means a share choice is missing. Ask for it. Public work can appear in search. Keep review material private, send data.review.url only to reviewers and data.url to the audience. Feature builds use the pick. See npx joplo skill publish.
 
 ## Reference
-npx joplo skill <topic> prints guidance matching the installed version; npx joplo skill lists engine and enabled plugin topics. Installed engine references are linked below; plugin guides are indexed in ../joplo-plugins/SKILL.md.
-- [authoring](./topics/authoring.md): Works → slices → steps; feature review, chapters, drafts, files, explicit plugins, named local reactions, composable effects, state and conditions; read-only asset usage reports
-- [story](./topics/story.md): Plan a show before coding; for feature review start from needs, roles, goals and cases; for explainers and histories plan openings, continuity and captions
-- [demo](./topics/demo.md): Scripted playback and local exploration, drag / hover / scroll / plugin actions, confirmed action entries, themes, layers, captions, deep links and screenshots; real-browser layout audits and evidence
-- [focus](./topics/focus.md): Guide attention: one focus per step, defaults, spotlight / highlight / callout / numbered / hold / redact
-- [cases](./topics/cases.md): Feature-attached works only: cases and coverage; ask the user before starting
-- [check](./topics/check.md): Read diagnostics, music duration/markers and timing warnings, UNBOUND_INTERACTIVE, and fix the indicated file and line
-- [selection](./topics/selection.md): Edit only the element selected by the user in the board
-- [review](./topics/review.md): Local live feedback, Share polling, prompt acknowledgement, session/version isolation, and recovery
-- [diff](./topics/diff.md): Diff public feature builds, stable step identity, uncertain matches, isolated PR CI publication
-- [publish](./topics/publish.md): Standalone works, drafts, --work scope, feature pick, build, explicit public/private and review choices, portfolios and SEO, Pro passwords, review version, feedback write-back, deployment, chapters and phone viewing, viewers in several languages, narration (Joplo Cloud characters, keys, joplo voice)
-- [plugins](./topics/plugins.md): Data-only action contracts, native local behavior, engine-clock presenters; Universal properties, plugin themes, state writes and director targets; Binary assets, explicit paid resource generation, persistent artifacts, media tracks and offline publishing; API v2 immutable hooks, scoped/localized snapshots, shared React and production-package checks
-npx joplo components <Name> shows a component's props and an example. Pin these skills to a release: npx skills add https://github.com/Joplo-app/Joplo/tree/v<version> (Joplo-app/Joplo@v<version> does not work).
-<!-- joplo-skill 0.10.0 sha256:d6f5b6a76ba79e1321b7d11d1b28a0b479072bfc749757b49ba18303c919804b -->
+- [authoring](./topics/authoring.md) — Start a work or feature, compose steps, bind state and effects
+- [story](./topics/story.md) — Plan a causal explanation, verify claims and test understanding
+- [demo](./topics/demo.md) — Explore, replay, deep-link and audit real rendered frames
+- [focus](./topics/focus.md) — Direct attention, annotate, hold or redact
+- [cases](./topics/cases.md) — Agree on edge cases and coverage for feature review
+- [check](./topics/check.md) — Fix diagnostics, timing and unbound interactions
+- [selection](./topics/selection.md) — Edit only the selected element
+- [review](./topics/review.md) — Receive, acknowledge and apply local or shared feedback
+- [diff](./topics/diff.md) — Match versions by stable step identity, including in CI
+- [publish](./topics/publish.md) — Build, share, localize, narrate or embed a work
+- [plugins](./topics/plugins.md) — Implement plugins, actions, themes, resources and media
+<!-- joplo-skill 0.11.0 sha256:fc9a3c600dca2da49996ef32458d2b0f7b5e83ab4ee2354a35c97047924e529f -->

@@ -13,6 +13,8 @@ import { tmpdir } from 'node:os';
 import { compile, type Project } from '@joplo-app/core';
 import { runCli } from '../src/cli.ts';
 import { writeCredentials } from '../src/cloud.ts';
+import type { Feedback } from '../src/cloud-feedback.ts';
+import type { Portfolio, Visibility } from '../src/cloud-share.ts';
 import type { CloudPublishRequest } from '../../server/src/cloud.ts';
 import { reviewSource } from '../../core/test/fixtures/review.ts';
 
@@ -25,7 +27,7 @@ type Call = { path: string; method: string; headers: IncomingMessage['headers'];
 let root: string, home: string, project: string, base: string, calls: Call[], server: ReturnType<typeof createServer>;
 let responses: Map<string, { status?: number; body: unknown }>;
 let devIr: Project;
-let portfolio: unknown, visibility: unknown;
+let portfolio: Portfolio | undefined, visibility: Visibility | undefined;
 let plan: 'free' | 'pro', rejectReview: number;
 let strictVisibility: boolean;
 let reviewErrorMessage: string | undefined;
@@ -61,7 +63,9 @@ beforeEach(async () => {
       return send({ shareId: body.review?.mode === 'review' ? 'Rev1234567' : 'Abc1234567', uploadId: 'u1', missing: [] });
     }
     if (/^\/api\/v1\/shares\/[A-Za-z0-9]{10}\/finalize$/.test(path)) return send({ shareId: path.split('/')[4], url: base + '/s/' + path.split('/')[4] + '/', expiresAt: null, version: 1, visibility: path.includes('Rev1234567') ? 'private' : visibility, portfolio });
-    if (path === '/api/v1/shares/Abc1234567/feedback') return send(feedback);
+    if (path === '/api/v1/shares/Abc1234567/feedback') return send({
+      share: { id: 'Abc1234567', version: 1 }, works: [], decisions: [], comments: [],
+    } satisfies Feedback);
     if (path === '/api/v1/shares/Abc1234567/feedback/applied') return send({ applied: body.decisionIds });
     send({ code: 'NOT_FOUND' }, 404);
   });

@@ -21,11 +21,13 @@ function serveStatic(dir){
 
 export function writeSkillReadingDemo(project) {
   const requirements = {
-    'joplo/SKILL.md': ['Required:', 'feedback watch'],
+    'joplo/SKILL.md': ['## Review live with the user', 'npx joplo feedback watch --local --follow --json', '--once', '--since'],
     'joplo/topics/authoring.md': ['flow', 'plugins', '.system'],
     'joplo/topics/demo.md': ['layer', 'hold'],
     'joplo-plugins/SKILL.md': ['ui', 'diagram', 'content', 'alda'],
     'joplo-plugin-ui/SKILL.md': ['@joplo-app/plugin-ui', 'config.plugins'],
+    'joplo-plugin-ui/topics/decision.md': ['decision({', 'DecisionMap', 'DECISION_DUPLICATE'],
+    'joplo-plugin-ui/topics/changes.md': ['changes({', 'ChangeSequence', 'CHANGES_UNCHANGED'],
     'joplo-plugin-ui/topics/components.md': ['Text', 'Stack'],
     'joplo-plugin-diagram/SKILL.md': ['@joplo-app/plugin-diagram', 'trace', 'Diagram.Group'],
     'joplo-plugin-content/SKILL.md': ['@joplo-app/plugin-content', 'Canvas', 'camera(', 'motion'],

@@ -130,8 +130,8 @@ describe('新组件：编译、回放与按步骤渲染', () => {
   });
   it('第 4–6 步：Radio.Card 与 TabBar 的选择、撤销后通知消失', () => {
     const { dev } = build();
-    expect(html(dev, 3)).not.toMatch(/data-jid="[^"]+"[^>]*role="radio" aria-checked="true"/);
-    expect(html(dev, 4)).toMatch(/role="radio" aria-checked="true" data-jchecked=""/);
+    expect(html(dev, 3)).not.toMatch(/role="radio" aria-checked="true"[^>]*data-jchecked=""/);
+    expect(html(dev, 4)).toMatch(/role="radio" aria-checked="true"[^>]*data-jchecked=""/);
     expect(html(dev, 5)).toMatch(/role="tab" aria-selected="true" data-jchoice="me"/);
     expect(html(dev, 6)).not.toContain('data-jfloating');
   });

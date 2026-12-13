@@ -1,16 +1,17 @@
+import { JAction } from '@/lib/juice';
 import { projectThemes } from '@joplo-app/core/runtime';
 import { LocalText } from '../i18n/LocalText';
 import { m } from '../i18n/board/messages';
 import { translate, type Text } from '../i18n/messages';
 import { useBoardI18n } from '../i18n/board/context';
 /**
- * 看板首页（D39 / D55 + @tokenroll/juice v0.2.0 同心雕塑板、CopySnippet 与 RollingNumber）：
+ * 看板首页（D39 / D55 + @tokenroll/juice 同心雕塑板、CopySnippet 与 RollingNumber）：
  * - 左栏：最近打开的项目（12px 同心色阶板），底部 CopySnippet 复制 `npx joplo dev` 与 Joplo Cloud 账号卡片。
  * - 右侧：20px -> 14px -> 8px 同心浮升作品/功能卡片，柔和阴影抬升，无重黑线框。
  */
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, FolderX } from 'lucide-react';
-import { Alert, Badge, CopySnippet, playJuiceSound } from '@tokenroll/juice/primitives';
+import { AppHeader, AppShell, Alert, Badge, CopySnippet, playJuiceSound } from '@tokenroll/juice/primitives';
 import type { Diagnostic, Project } from '@joplo-app/core/runtime';
 import { removeProject, type ProjectSummary } from '../runtime/dev-client';
 import { Brand, TopBar } from '../player/PlayerPage';
@@ -51,6 +52,7 @@ export function Home({
 }) {
   const { t: i18n } = useBoardI18n();
 
+  const [mobileOpen, setMobileOpen] = useState(false);
   const selected = projects?.find((p) => p.id === selectedId) ?? null;
   const listRef = useRef<HTMLUListElement>(null);
   const notifyCopied = (text: string, ok: boolean) =>
@@ -65,8 +67,9 @@ export function Home({
     requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>(`[data-testid="home-project-${CSS.escape(next)}"]`)?.focus());
   };
   return (
-    <div data-juice-scope="" className="flex h-full flex-col overflow-hidden bg-jb-app font-jb text-jb-fg" data-testid="home">
+    <AppShell mobileOpen={mobileOpen} onMobileOpenChange={setMobileOpen} sidebarWidth={280} data-juice-scope="" className="flex h-full flex-col overflow-hidden bg-jb-app font-jb text-jb-fg" data-testid="home">
       <TopBar right={right}>
+        <AppHeader.MobileTrigger label={i18n.board.projects} />
         <Brand />
       </TopBar>
       {error ? (
@@ -80,7 +83,7 @@ export function Home({
         </div>
       ) : null}
       <div className="flex min-h-0 flex-1">
-        <aside className="jb-sidebar-surface flex w-[280px] shrink-0 flex-col px-3 py-4" data-testid="project-list">
+        <AppShell.Sidebar mobileTitle={i18n.board.projects} className="jb-sidebar-surface px-3 py-4" data-testid="project-list">
           <div className="flex items-baseline justify-between px-2 pb-1.5 pt-1 text-[12px]">
             <span className="font-semibold tracking-[1px] text-jb-muted">{i18n.board.projects}</span>
             <span className="text-jb-faint">{i18n.board.recentlyOpened}</span>
@@ -91,11 +94,12 @@ export function Home({
               const on = p.id === selectedId;
               return (
                 <li key={p.id}>
-                  <button
+                  <JAction
                     type="button"
                     onClick={() => {
                       if (!on) playJuiceSound('tap');
                       onSelect(p.id);
+                      setMobileOpen(false);
                     }}
                     data-testid={`home-project-${p.id}`}
                     data-status={p.status}
@@ -110,7 +114,7 @@ export function Home({
                       </span>
                     </span>
                     {badge ? <Badge tone={badge.tone === 'danger' ? 'danger' : 'neutral'} className="shrink-0">{badge.text}</Badge> : null}
-                  </button>
+                  </JAction>
                 </li>
               );
             })}
@@ -121,12 +125,12 @@ export function Home({
           </div>
           {/* Joplo Cloud 账号卡片（D85 方案 A）：空间与朗读用量；没登录给登录命令 */}
           <HomeCloudCard />
-        </aside>
-        <main className="min-w-0 flex-1 overflow-y-auto px-10 py-8">
+        </AppShell.Sidebar>
+        <AppShell.Main className="px-4 py-5 sm:px-8 sm:py-7 lg:px-10 lg:py-8">
           {projects && projects.length === 0 ? <Empty onResult={notifyCopied} /> : selected ? <ProjectPanel key={selected.id} summary={selected} onView={onView} /> : null}
-        </main>
+        </AppShell.Main>
       </div>
-    </div>
+    </AppShell>
   );
 }
 
@@ -222,14 +226,14 @@ function ProjectPanel({ summary, onView }: { summary: ProjectSummary; onView: (p
   return (
     <div className="flex max-w-[1140px] flex-col gap-6" data-testid="home-project">
       {project ? <ThemeStyles themes={projectThemes(project)} /> : null}
-      <header className="flex items-start gap-6">
+      <header className="flex flex-col items-start gap-2 sm:flex-row sm:gap-6">
         <div className="min-w-0 flex-1">
           <h1 className="text-[26px] font-bold leading-8 tracking-[-0.02em]" data-testid="project-name">
             {project?.name ?? summary.name}
           </h1>
           {project?.description ? <p className="mt-1.5 max-w-[860px] text-[14px] leading-[22px] text-jb-muted">{project.description}</p> : null}
           <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
-            <code className="rounded-[6px] bg-[var(--juice-w6)] px-2 py-0.5 font-jb-mono text-jb-muted">{summary.dir.replace(/^\/(Users|home)\/[^/]+/, '~')}</code>
+            <code className="max-w-full truncate rounded-[6px] bg-[var(--juice-w6)] px-2 py-0.5 font-jb-mono text-jb-muted">{summary.dir.replace(/^\/(Users|home)\/[^/]+/, '~')}</code>
             {project ? <span className="text-jb-muted tabular-nums">{projectMeta(project, i18n)}</span> : null}
           </div>
         </div>
@@ -283,7 +287,7 @@ function FeatureCardView({ project, card, look, onOpen }: { project: Project; ca
         disabled && 'border border-dashed border-jb-line bg-transparent shadow-none',
       )}
     >
-      {!disabled ? <button type="button" data-card-open="" onClick={onOpen} aria-label={card.work ? i18n.site.watchFor(card.name) : i18n.board.openDemoFor(card.name)} data-testid={`open-${card.id}`} className="jb-focus absolute inset-0 z-[2] rounded-[20px]" /> : null}
+      {!disabled ? <JAction data-card-open="" onClick={onOpen} aria-label={card.work ? i18n.site.watchFor(card.name) : i18n.board.openDemoFor(card.name)} data-testid={`open-${card.id}`} className="jb-focus absolute inset-0 z-[2] rounded-[20px]" /> : null}
       <div className="overflow-hidden rounded-[14px] bg-jb-subtle shadow-[inset_0_0_0_1px_var(--juice-edge)]">
         <StageThumb project={project} scenarioId={card.thumb?.scenarioId ?? null} sceneId={card.thumb?.sceneId ?? null} look={look} testid={`thumb-${card.id}`} />
       </div>

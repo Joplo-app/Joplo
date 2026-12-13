@@ -3,6 +3,8 @@
 The engine renders scripted state at step k, plus disposable local exploration. It schedules plugin presenters on one clock; component drawing and input details belong to installed plugins.
 
 ## Playback and free exploration
+- Give each chapter a brief description of its starting condition. The active chapter can display it next to the title. For feature review, write the expected behavior on the case so the reviewer can compare it to the stage without hovering. Keep private judgments in review fields.
+- When a selection offers multiple visible targets, use the stable option value in the step. Plugins can expose an individual choice inside the group so the cursor and next-step cue point to the same place. Hidden or unmarked options fall back to the group. Check both direct interaction and autoplay. While local changes override the scripted frame, step titles, subtitles and next-target cues disappear. Resume or reset to return to the script.
 - The first picture-changing input while playing pauses and applies the same input. Matching the next script action advances once and stays stopped, including before a following system step. It behaves like manual pause followed by that input.
 - Declared work.free reactions remain available in build/share and review publications after scope filtering. Verify a non-scripted action in the actual published site, then reset; local effects must disappear without changing timeline state.
 - Arbitration: exact next action → reachable other scenario on the same stage (confirm first) → element onClick, declared free reaction or native local behavior → existing hint. Type, value, target and plugin payload all matter; a bare click cannot complete a typing action.
@@ -97,4 +99,4 @@ A project theme is themes/<name>.css selected by config({ theme: '<name>' }). De
 - Custom themes live in themes/<name>.css and define --jp-* tokens; do not change authored data to recolor a view. For component-specific layout, motion and visual variables, read its installed plugin skill.
 
 Related topics: authoring, plugins, focus, review, publish
-<!-- joplo-skill 0.10.0 sha256:7d8337c1809ca9c5d5b91a9acb9a5dd589639c392a378d0e6cbb76bfee3330b4 -->
+<!-- joplo-skill 0.11.0 sha256:b4efe522f2eedff90169613a5308de844c2fd0e05401e42a518ee501d6236119 -->

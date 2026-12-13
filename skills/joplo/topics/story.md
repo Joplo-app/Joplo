@@ -3,7 +3,7 @@
 The PM lens, cases and coverage in this topic apply only to works attached to a feature. General storytelling also applies to standalone work()/chapter() pieces; those do not need review cases.
 
 A demo is a short story a viewer follows without you: who wants what, what gets in the way, what the product does, and the visible result.
-It is not a feature tour. Plan it in a few lines before writing TSX, show the plan to the user, then build. Sources: docs/research/storytelling-and-demos.md.
+Plan it in a few lines before writing TSX, surface any unresolved decision, then build. Sources: docs/research/storytelling-and-demos.md.
 
 ## 1. Show the product working, not slides
 Joplo exists to demonstrate product behavior and mechanisms with visuals and motion. It is not a PPT tool: a demo made of text cards, bullet lists, or multi-column summary walls has failed, however good the text.
@@ -32,8 +32,9 @@ flow('Invite a teammate', { start: '/members' })
 ```
 Backend behind the same feature: put a diagram layer alongside the UI (prefer intentional manual composition with edge flow pulses and node status updates; use opt-in auto-layout trace() for dense graphs or sequences — see npx joplo skill diagram), then drive it in .system('Send mail', 'The mail job runs in the background', ...) and show the failure plus the error the user sees. Full examples: examples/invite, examples/agent-arch.
 
-## 2. Plan the demo first (keep the plan as an author file; surface only open decisions in your reply)
-Treat narrative design as a compiler phase BEFORE writing TSX: source → claim & information-loss ledgers → audience & observable goal → prerequisite map → cognitive-to-storyboard decisions → script & visual plan → TSX → fidelity & playback checks. Keep internal planning artifacts (such as narrative-plan.yaml or BEAT_SHEET.md) in the project for auditability; share only goal, key assumptions, and real choices in your reply, and never force viewers to read raw planning tables or fill upfront questionnaires.
+## 2. Plan the demo first, in proportion to what could go wrong
+For a single, clearly scoped comparison, let the authoring data be the plan. Identify who acts, what stays fixed, which premise varies and what they should be able to predict. Show both outcomes in stable positions. Give the viewer a way to try the counterexample. Keep critical assumptions visible even when muted. A separate plan file adds little when it would just copy these fields.
+For a multi-source story, a hidden failure window, or a decision that needs an audit trail, use the full planning sequence: source → claim & information-loss ledgers → audience & observable goal → prerequisite map → cognitive-to-storyboard decisions → script & visual plan → TSX → fidelity & playback checks. Keep internal planning artifacts (such as narrative-plan.yaml or BEAT_SHEET.md) in the project for auditability; share only goal, key assumptions, and real choices in your reply, and never force viewers to read raw planning tables or fill upfront questionnaires.
 - Medium intake check: decide whether text, a static diagram, a plain code diff, a dynamic explainer, or an interactive Joplo show is the fastest accurate medium. Never force a show when one sentence or a static graphic is clearer.
 - Audience and observable goal: specify role, decision/task, assumed_known concepts, key prerequisites, likely misconceptions, time budget, and an observable behavior goal (for example "can predict the next value after a gated update and state what remains untested", never vague "understand X"). Use explicit revisable assumptions when details are missing.
 - Epistemic fidelity (claim ledger & information-loss ledger):
@@ -250,4 +251,4 @@ When the demo explains a topic (an election, a policy, a market move) instead of
 - Tell the user which cases have no expected result yet, which options do not cover a high-priority case, and which claims or tests remain unverified or not_run.
 
 Related topics: authoring, cases, demo, focus
-<!-- joplo-skill 0.10.0 sha256:472f12e1bb92d571cd2e94f95089f94226efaa4118fbe16a26fb8d834b24e576 -->
+<!-- joplo-skill 0.11.0 sha256:214cb990cdc80dddcb6f173e18ddad584c3414c7770a27b507575faf91f38f98 -->

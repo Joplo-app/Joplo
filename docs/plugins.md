@@ -585,3 +585,13 @@ The AV plugin uses this handshake for engine-time seek followed by a synchronous
 decoder-to-canvas copy. Real-time recording retains native playback; validate its
 actual output separately. Existing 50 ms replay observation tolerance remains;
 this protocol adds presentation readiness, not a tighter scheduling promise.
+
+## 同一动作的不同结果
+
+UI 插件提供 `decision(spec)` 和 `DecisionMap`。在项目目录运行 `npx joplo skill ui/decision` 查看完整示例。前者返回可展开进 `work()` 的舞台和章节，后者可配合现有编排使用。详见[设计依据与本地对照](research/intent-and-authoring.md)。
+
+同一对象的连续变化用 `changes({ id, question, fields, steps })`。每个字段声明 `label` 和 `initial`。每步的 `set` 只写发生变化的字段和它们的新值。用 `key` 标识步骤，`action` 标识动作，按需附上 `reason` 和字面量 `code`。在项目中运行 `npx joplo skill ui/changes` 获取可运行示例。已有章节直接使用 `ChangeSequence` 配合 `.select(id, key)`。
+
+两种写法都通过 UI 插件生成普通章节。编译时将选项正文和字面代码分开保存，译文、选择动作和当前选项对应，步骤键与代码保持原样。连续变化视图从初值和脚本前缀重算上一步的值，避免把上次点击的结果当成上一步。第一方组件通过内部渲染上下文读取当前显示的字幕，只在字幕和结果说明相同的时候省去重复的一行。
+
+实现选择控件时，用 `data-jcontrol` 标出控件 ID，在常驻的选项上用 `data-jchoice` 标出稳定的 value。播放器会优先对准该选项，找不到可见选项时退回控件。不要用翻译后的标签替代 value。静态图、审阅和视频仍应从时间线状态得到一致的画面。

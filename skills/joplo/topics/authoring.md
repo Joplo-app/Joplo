@@ -15,6 +15,8 @@ Use npx joplo init <dir> (or --template starter) to compare feature options. Use
 Bare --template values without / or a backslash, not starting with . or github:, must match ^[a-z0-9][a-z0-9-]*$ and select same-named directories from github:Joplo-app/joplo-templates/<name> (default name starter). Ref is omitted to use HEAD, the repository default branch, without a version tag. New template names need no CLI release; a same-named local directory never overrides them (use --template ./work). Missing directories report that the template is absent and link to https://github.com/Joplo-app/joplo-templates; invalid names fail before downloading. Explicit local paths and github:owner/repo[/subdir][#ref] retain their meaning. Source and published CLIs use the same remote source. Templates are maintained manually, independently of releases, for the latest published CLI; older CLIs are not guaranteed. Init replaces version placeholders with its own exact version, installs engine skills and preserves any bundled plugin guides; missing guides are allowed. After installing dependencies, run npx joplo skill install and npx joplo check before npx joplo dev. Download/validation errors leave no partial project; check the repository/ref or use an explicit local template path offline. Downloads fail after 30 seconds without data, not after a fixed total duration; size and unsafe-path limits still apply.
 
 ### Minimal standalone work
+For a ready-to-run work, first look for an enabled recipe in npx joplo skill. If it supplies stage and scenarios, use it directly and skip this custom scaffold.
+
 buildStage() is your local view tree made from explicitly enabled plugin elements; it displays the work state at $.ui.status. Read the installed plugin skill for its components. Keep package.json type: module and the starter's JSX tsconfig (jsx: react-jsxdev, jsxImportSource: @joplo-app/kit). stage/layers needs no routes/ directory. To reuse product pages, explicitly supply on or routes.
 ```tsx
 // works/explainer.tsx
@@ -174,7 +176,17 @@ flow('Inbox').system('Arrive', arrive(), 'The inbox opens');
 ```
 For a long story use chapter() to inherit the previous ending by default; from is an explicit exception. An action-driven navigation entry can also declare actionEntry: 'after'; read demo for its confirmation and replay boundary.
 
+## One source for a small comparison
+Before writing repeated steps, run npx joplo skill in the project and look for an enabled plugin recipe for the task. Check its example and output fields. Prefer one typed list of stable values, short labels and observable results. Generate the view and the chapter from that list. An author helper runs while collecting source. It cannot read live audience state or replace the controller. Keep interactive state in inputs or bindings. Reuse the result as the caption and give the cause once as narration if needed.
+- Edit one result. Verify the final frame and caption both change, and that the existing step key still identifies that path. If two fields drift, derive both from the same record.
+- To compare a change in code, fix one failing input and the exact point where behavior diverges. Put a minimal literal expression beside its consequence. Distinguish a prediction from a recorded run. When correctness depends on execution order, show that order and cite evidence.
+
+## One object over time
+When a viewer needs to trace a sequence, write initial values once and store only the new values of changed fields per step. Name the invariant you expect to hold. Use a recipe from an enabled plugin or derive each frame from the scripted prefix. A jump from step 4 to step 2 must compare step 1 with step 2. Do not use the previous click or the last mounted frame as history.
+- Verify initial → last → middle → reset. Include a value that becomes zero, one that stays unchanged and one that returns to its initial value. Check the reason with subtitles on, with them off, and during local exploration. Confirm the invariant separately from compilation.
+
 ## Bindings, rules and reuse
+- A state path and its current value have different types. Use a binding in a condition. When extracting a typed group of paths, use Record<keyof MyUi, Bind> with Bind imported from the kit instead of casting the proxy to a record of strings or booleans. State snapshots need JSON values. For reusable chart or table input, validate the shape with satisfies and keep the actual state arrays JSON-compatible.
 - Keep scripted shared state explicit: .type('field', 'value', set($.ui.message, 'value')) records the input and updates the ui value used elsewhere on stage. Native local binding synchronization during audience exploration does not replace scripted effects. Verify both the input and the text beside it at that scripted step, then try a non-script value while paused.
 - $.ui.x / $.data.x / $.inputs.id are whole-value bindings. Expressions are not reevaluated. Props supported by a plugin may bind to these values; read that plugin's value and visibility rules.
 - when takes a binding or not/eq/neq/empty/notEmpty/oneOf/and/or. A JS boolean/expression is evaluated once and produces INVALID_CONDITION. For author-time conditions, return one tree or another in ordinary TS; for playback-time changes, use state and effects.
@@ -187,4 +199,4 @@ For a long story use chapter() to inherit the previous ending by default; from i
 After editing, run check and actual playback. Use selection for the user's chosen element. Install skills again after changing config.plugins so agents discover the same vocabulary the compiler uses.
 
 Related topics: story, plugins, cases, demo, check
-<!-- joplo-skill 0.10.0 sha256:0d5cf259e99ba974183d5da5cdb1928b6cff101d28275068e3f6b753eb8985d2 -->
+<!-- joplo-skill 0.11.0 sha256:25a85198913ffd94db9839d72a545741028c09a36996970e09c8b9193bb58057 -->

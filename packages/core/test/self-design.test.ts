@@ -27,8 +27,20 @@ describe('one real Joplo design workspace', () => {
     for (const id of original.works) expect(dev.works[id], id).toBeDefined();
     for (const id of original.scenarios) expect(dev.scenarios[id], id).toBeDefined();
     // film_form 与 viz_plugin 保留稳定 ID，均已拍板并进入公开设计记录。
-    // decision-review 为本地战略结论草稿（draft: true），仅出现于 dev，不进入公开构建。
-    expect(dev.entryIds).toEqual([...order, 'film_form', 'viz_plugin', 'decision-review', 'sampling-proof']);
+    // 本地可增加未选定的功能或草稿。验证稳定条目的次序，并逐个确认额外条目均未公开。
+    const stable = [...order, 'film_form', 'viz_plugin', 'decision-review', 'retry-decision', 'sampling-proof', 'stock-changes'];
+    expect(dev.entryIds.filter(id => stable.includes(id))).toEqual(stable);
+    for (const id of dev.entryIds.filter(id => !stable.includes(id))) {
+      if (dev.features[id]) expect(dev.features[id]!.pick, id).toBeNull();
+      else expect(dev.works[id]?.draft, id).toBe(true);
+      expect(published.entryIds).not.toContain(id);
+    }
+    for (const id of ['retry-decision', 'stock-changes']) {
+      expect(dev.works[id]?.draft).toBe(true);
+      expect(published.works[id]).toBeUndefined();
+    }
+    expect(dev.scenarios['stock-changes.stock']?.steps.map(s => s.key)).toEqual(['reserve', 'pay', 'cancel']);
+    expect(dev.scenarios['retry-decision.retry']?.steps.map(s => s.key)).toEqual(['fresh', 'reuse']);
   });
   it('publishes every feature with a visible design journey while keeping unpicked alternatives private', () => {
     expect(published.entryIds).toEqual([...order, 'film_form', 'viz_plugin', 'sampling-proof']);

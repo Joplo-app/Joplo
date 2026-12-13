@@ -1,3 +1,4 @@
+import { JAction } from '@/lib/juice';
 import { useBoardI18n } from '../i18n/board/context';
 import { boardEnglish, type BoardMessages } from '../i18n/board/dictionaries';
 import type { Text } from '../i18n/messages';
@@ -168,9 +169,9 @@ export function SetupNeededFlash({ rt, then }: { rt: ExportRuntime; then: () => 
   return (
     <span className="inline-flex max-w-[640px] items-center gap-2 whitespace-normal" data-testid="export-setup-needed">
       <LocalText value={m.board.exportSetupNeeded(rt.downloadMB)} />
-      <button type="button" className="shrink-0 font-semibold text-jb-accent underline-offset-2 hover:underline" onClick={() => void rt.install(then)} data-testid="export-setup-install-and-export">
+      <JAction className="shrink-0 font-semibold text-jb-accent underline-offset-2 hover:underline" onClick={() => void rt.install(then)} data-testid="export-setup-install-and-export">
         <LocalText value={m.board.installAndExport} />
-      </button>
+      </JAction>
     </span>
   );
 }

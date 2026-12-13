@@ -80,6 +80,10 @@ Source files are text: diff them in Git, translate the content, or ask your agen
 
 The default starter template explicitly enables `@joplo-app/plugin-content`, which provides `content:Canvas`, `camera()`, FLIP properties and the `content:studio` theme. Import its authoring API directly from the package; declare it at the Joplo version in project dependencies and enable it in config.plugins. `npx joplo skill content` covers continuous visual explainers; see [llm-explainer](examples/llm-explainer) and the [plugin contracts](docs/plugins.md). Use `chapter()` for chapter continuity and `joplo render --sheet --columns 3` for storyboards.
 
+For one event with different possible outcomes, run `npx joplo skill ui/decision` in a project with the UI plugin. [This example](examples/joplo/works/retry-decision.tsx) writes each rule once. The same data drives a selectable map, playback and captions.
+
+To track one object over time, run `npx joplo skill ui/changes`. In [the inventory example](examples/joplo/works/stock-changes.tsx), the author supplies initial counts and each action updates only the affected fields. Jump to payment to see what changed and why availability stayed at zero.
+
 Standard UI and HTML are provided by `@joplo-app/plugin-ui`: import markers directly from that package and explicitly enable it in config.plugins. IR uses `ui:Button` / `ui:div`. `joplo components` reads enabled plugin manifests; `joplo skill ui/components` provides the full UI guide. Import diagram components and trace from `@joplo-app/plugin-diagram`. See [plugin contracts](docs/plugins.md).
 
 GLB assets and generation: `asset('./model.glb')` supports offline models; read `joplo skill scene3d/models` for scene3d’s `Model`. The optional `@joplo-app/plugin-3d` estimates costs with `joplo resources --dry-run` and generates only after explicit approval. Commit models and metadata to Git; keys stay on your machine. See the [plugin resource contract](docs/plugins.md#17-p1-eglb-与显式付费的持久资源).
@@ -107,7 +111,8 @@ Read only the guidance the current task needs:
 
 ```sh
 npx joplo skill
-npx joplo skill authoring
+npx joplo skill authoring --sections
+npx joplo skill authoring --section "Minimal standalone"
 npx joplo skill story
 npx joplo skill content
 npx joplo skill cases

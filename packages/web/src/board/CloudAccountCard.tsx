@@ -1,5 +1,5 @@
 /**
- * 看板首页左栏底部的 Joplo Cloud 账号卡片（D85 + @tokenroll/juice v0.2.0 CopySnippet / compact Progress / Badge）：
+ * 看板首页左栏底部的 Joplo Cloud 账号卡片（D85 + @tokenroll/juice CopySnippet / compact Progress / Badge）：
  * 套餐、邮箱、空间（已用 / 上限，C27 的 storage）、朗读（免费写“体验额度”，Pro 写“本月 · 几号重置”）、“用量与音色 ↗”（`<server>/usage`）。
  */
 import { useEffect, useState, type ReactNode } from 'react';

@@ -6,6 +6,7 @@
     "jsx": "react-jsxdev",
     "jsxImportSource": "@joplo-app/kit",
     "strict": true,
+    "types": ["node"],
     "skipLibCheck": true,
     "noEmit": true,
     "allowImportingTsExtensions": true

@@ -1,5 +1,5 @@
 /**
- * 浮层与悬停提示（D55 不变量 8 + @tokenroll/juice v0.2.0 FloatingPopover / CenterPopover）：
+ * 浮层与悬停提示（D55 不变量 8 + @tokenroll/juice FloatingPopover / CenterPopover）：
  * - Popover：菜单、外观浮层、悬停卡片共用。底层由 Juice FloatingPopover 托管 portal（全屏元素优先，否则 body）、
  *   动态坐标翻转（placeFloating）、外部点击与 Esc 关闭、以及焦点归还（restoreFocus="focused-within"）。
  * - CenterPanel：快捷键面板等居中浮层，底层由 Juice CenterPopover 托管。
@@ -118,7 +118,7 @@ export type PopoverProps = {
 
 const EMPTY_IGNORE: readonly (HTMLElement | null)[] = [];
 
-/** 同心浮层表面（直接基于 @tokenroll/juice v0.2.0 FloatingPopover）。 */
+/** 同心浮层表面（直接基于 @tokenroll/juice FloatingPopover）。 */
 export function Popover({
   open,
   anchor,
@@ -259,7 +259,7 @@ export function useHoverCard(delay = 350) {
   };
 }
 
-/** 居中的浮层（portal）：快捷键面板等。底层直接采用 @tokenroll/juice v0.2.0 CenterPopover。 */
+/** 居中的浮层（portal）：快捷键面板等。底层直接采用 @tokenroll/juice CenterPopover。 */
 export function CenterPanel({ open, onClose, label, testid, width, children }: { open: boolean; onClose: () => void; label: string; testid?: string; width: number; children: ReactNode }) {
   return (
     <CenterPopover

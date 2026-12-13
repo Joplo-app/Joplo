@@ -1,4 +1,4 @@
-import { $, eq, neq, oneOf, patch } from '@joplo-app/kit';
+import { $, eq, neq, oneOf, patch, type Bind } from '@joplo-app/kit';
 import { Button } from '@joplo-app/plugin-ui';
 import { Canvas } from '@joplo-app/plugin-content';
 import {
@@ -39,7 +39,7 @@ const at = (x: number, y: number, w?: number, h?: number) => ({
 const chooseFork = (opt: ForkOption) => patch($.ui, { forkOpt: opt });
 
 export function DecisionReviewWorld() {
-  const ui = $.ui as unknown as DecisionReviewUi;
+  const ui = $.ui as Record<keyof DecisionReviewUi, Bind>;
 
   return (
     <Canvas

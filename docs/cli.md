@@ -12,7 +12,7 @@ npx joplo dev [dir] [--port <port>] [--open]
 npx joplo check [dir] [--format text|json] [--work <qid>]
 npx joplo outline [dir] [--format text|json] [--work <qid>]
 npx joplo selection [dir] [--format text|json]
-npx joplo skill [topic]
+npx joplo skill [topic] [--sections | --section <heading>]
 npx joplo components [name…]
 npx joplo skill install [dir] [--force] [--diff] [--agents-md]
 npx joplo build [dir] [--out-dir <dir>] [--overwrite] [--scenario <id>]… [--work <id>]…
@@ -163,6 +163,10 @@ check: 0 error, 9 warning, 5 info (warning OUTCOME_MISMATCH ×1, warning CASE_NO
 
 ## components
 
+在已启用 UI 插件的项目里，用 `npx joplo skill ui/decision` 查看可直接运行的分支对照，用 `npx joplo components DecisionMap` 查看独立组件。前者的 `decision()` 自动生成舞台和章节，后者适合自编排。
+
+同一对象连续变化时，运行 `npx joplo skill ui/changes`。用 `changes()` 从字段初值和一组增量记录生成画面、可点选步骤与章节。每条 `set` 填变化后的值。要手写章节，查看 `npx joplo components ChangeSequence`。
+
 `npx joplo components` 列出当前 config.plugins 声明的组件。`npx joplo components Menu DataTable` 输出组件及子组件的属性、行为分组和示例；名称不区分大小写，短名歧义时使用 `ui:Menu`。未知名称退出 2。所有说明来自启用插件的清单；UI 的完整主题为 `npx joplo skill ui/components`。无项目或未启用插件时目录为空。
 
 ## selection
@@ -227,7 +231,16 @@ Cloud 必须指定 `--share` 和 `--work`，避免另一个方案的确认结束
 
 ## skill
 
-`npx joplo skill` 先用几行讲清心智模型（预设场景的播放器，不是自由输入的应用原型）和起步顺序，再列出当前 CLI 版本、引擎主题、已启用插件及其主题；不限制技能长度，常见坑逐条保留。`npx joplo skill <主题>` 输出 Markdown，结尾指向相关主题。未知主题会建议编辑距离最近的名称并退出 2。
+在项目根目录运行 `npx joplo skill` 可以看到 CLI 版本、引擎主题和启用的插件专题。先找与任务匹配的可运行示例。只有需要自己编排舞台时，再看引擎示例。`npx joplo skill <主题>` 输出完整 Markdown。未知引擎主题会得到相近的名称，未启用的插件专题会提示检查项目目录、依赖和配置，退出码均为 2。
+
+```sh
+npx joplo skill authoring --sections
+npx joplo skill authoring --section "Minimal standalone"
+npx joplo skill ui/changes --section "Runnable work"
+npx joplo skill ui/components --section ChangeSequence
+```
+
+`--sections` 按顺序列出二至六级标题，跳过示例代码围栏。`--section` 取一节及其子节，大小写不限，精确标题优先，也可给唯一前缀。遇到多个匹配时换成更完整的标题或读取上一级。没有分节的短专题直接读全文。两个参数互斥，不能与 `install` 一起使用。
 
 已安装的插件技能名也可直接作为主题：`joplo skill joplo-plugin-<id>` 等价于 `joplo skill plugin:<id>`，子主题使用 `joplo-plugin-<id>/<topic>`。仅查找当前 `config.plugins` 启用的插件；未启用时说明配置与列表入口，不把插件名误猜成引擎主题。
 
@@ -245,7 +258,7 @@ Cloud 必须指定 `--share` 和 `--work`，避免另一个方案的确认结束
 | diff | 双版本公开演示差异、稳定步骤 key、歧义匹配、prepare 与隔离 CI 发布 |
 | publish | pick、build、每次可见性与评审选择、作品集与 SEO、feedback 回流、静态站部署与演示能力 |
 
-引擎主题不讲具体组件。`npx joplo skill ui`、`ui/components`、`diagram`、`diagram/patterns`、`content`、`content/patterns`、`alda` 由项目启用插件提供；在项目目录运行，CLI 会读取 config 模块，不启动服务端或编译整套作者文件。无项目时只列引擎指南与插件使用说明。
+引擎主题不讲具体组件。`npx joplo skill ui`、`ui/components`、`ui/changes`、`ui/decision`、`diagram`、`diagram/patterns`、`content`、`content/patterns`、`alda` 由项目启用插件提供；在项目目录运行，CLI 会读取 config 模块，不启动服务端或编译整套作者文件。无项目时只列引擎指南与插件使用说明。
 
 `authoring` 说明具名 `work.free` 字典、可嵌套组合的效果数组与本机反应；`demo` 说明动作和播放仲裁。`flow('Slice title', { actionEntry: 'after' })` 让跨场景确认直接落到匹配动作之后，用于时间轴等直接操纵；缺省或 `'before'` 仍停在动作前。取消保留本地体验，确认丢弃体验且只消费匹配动作，后续步骤等待继续；普通章节选择、自动播放与 `from` 不受该策略影响。效果对象拼错会报 `EFFECT_INVALID`，不会隐式结束场景。`story` 说明先收集素材、核实字体与样本许可证并记录 `assets/SOURCES.md`；插件指南补充复古主题作用域、同物件连续转场和逐章配乐。`plugins` 主题也说明动作声明、`ctx.act` 识别器、引擎时钟演示器、通用本机资源编译器与媒体轨道。可选 `@joplo-app/plugin-alda` 需要先安装并在项目 `config.plugins` 中显式启用，然后在该项目目录运行 `npx joplo skill alda`；不要把项目路径作为读取主题的第二参数（该参数只供 install 使用）。技能说明配乐文本、步骤 play/stop、缓存、warning 恢复和离线验证。`check` 不执行本机编译器；看板首次需要声音时生成，`build/share` 在范围裁剪后生成，失败 warning 保留在看板/构建结果，其他演示内容继续可用。
 

@@ -1,3 +1,4 @@
+import { JAction } from '@/lib/juice';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CircleCheck, CircleX } from 'lucide-react';
@@ -54,16 +55,9 @@ export function StepTitle({ title, clock, animate = true, staticMode = false, on
           <motion.div
             key="step-title"
             layout={layout}
-            onClick={toggle}
             onMouseEnter={onEnter}
             onMouseLeave={onLeave}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } }}
-            aria-expanded={open}
-            aria-label={open ? i18n.player.hideStepTitle : i18n.player.showStepTitle}
-            title={open ? undefined : title.caption}
-            className="jb-focus pointer-events-auto cursor-pointer overflow-hidden text-white"
+            className="pointer-events-auto relative overflow-hidden text-white"
             style={{ background: HUD_BG, fontFamily: HUD_FONT, borderRadius: 12, WebkitFontSmoothing: 'antialiased' }}
             initial={animate ? { opacity: 0, scale: 0.6 } : false}
             animate={{ opacity: 1, scale: 1 }}
@@ -71,8 +65,11 @@ export function StepTitle({ title, clock, animate = true, staticMode = false, on
             transition={animate ? { layout: SPRING, default: { duration: 0.2 } } : { duration: 0 }}
             data-step-title-key={title.key}
           >
+            <JAction className="jb-focus absolute inset-0 z-10 rounded-[12px]" onClick={toggle}
+              aria-expanded={open} aria-label={open ? i18n.player.hideStepTitle : i18n.player.showStepTitle}
+              title={open ? undefined : title.caption} />
             {open ? (
-              <motion.div layout={layout ? 'position' : false} className="flex max-w-[min(440px,calc(100vw-48px))] flex-col gap-[3px] px-3.5 py-2" data-testid="step-title-body">
+              <motion.div layout={layout ? 'position' : false} className="flex max-w-[min(440px,calc(100vw-88px))] flex-col gap-[3px] px-3.5 py-2" data-testid="step-title-body">
                 <motion.div className="flex min-w-0 items-center gap-2" initial={animate ? { opacity: 0 } : false} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: animate ? 0.08 : 0 }}>
                   {title.done ? (
                     title.done.outcome === 'success' ? <CircleCheck className="size-[18px] shrink-0" style={{ color: ACCENT }} aria-hidden /> : <CircleX className="size-[18px] shrink-0 text-[#FF8A80]" aria-hidden />
@@ -87,12 +84,12 @@ export function StepTitle({ title, clock, animate = true, staticMode = false, on
                   </motion.div>
                 ) : null}
                 {title.forks?.length ? (
-                  <motion.div className="mt-1 flex flex-wrap gap-1.5" initial={animate ? { opacity: 0 } : false} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: animate ? 0.14 : 0 }} aria-label={i18n.player.otherStoryRoutes}>
+                  <motion.div className="relative z-20 mt-1 flex flex-wrap gap-1.5" initial={animate ? { opacity: 0 } : false} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: animate ? 0.14 : 0 }} aria-label={i18n.player.otherStoryRoutes}>
                     {title.forks.map((fork, i) =>
                       onFork ? (
-                        <button key={i} type="button" onClick={(e) => { e.stopPropagation(); onFork(fork); }} title={i18n.player.switchScenario(fork.label)} className="jb-focus max-w-[200px] truncate rounded-full border border-white/30 px-2 py-0.5 text-[12px] text-white/90 hover:bg-white/15">
+                        <JAction key={i} type="button" onClick={(e) => { e.stopPropagation(); onFork(fork); }} title={i18n.player.switchScenario(fork.label)} className="jb-focus max-w-[200px] truncate rounded-full border border-white/30 px-2 py-0.5 text-[12px] text-white/90 hover:bg-white/15">
                           ↳ {fork.label}
-                        </button>
+                        </JAction>
                       ) : (
                         <span key={i} className="max-w-[200px] truncate rounded-full border border-white/30 px-2 py-0.5 text-[12px] text-white/90">↳ {fork.label}</span>
                       ),

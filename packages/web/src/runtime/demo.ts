@@ -1,3 +1,5 @@
+import { controlTarget, revealControlChoice } from '../renderer/control-target';
+import { rectOf } from '../renderer/rect';
 import { entryForWork } from './views';
 import { entriesOf, entryOf, visibleRoutes } from '@joplo-app/core/runtime';
 import { scrollTarget, scrollPoint } from '../renderer/scroll-state';
@@ -843,7 +845,7 @@ export class DemoController {
         this.stop(); // Cancel any frozen demonstration, then apply the matched scripted step exactly once.
         this.set({ notice: null, freeMode: true });
         const gen = this.gen;
-        this.cursorPos = point ?? ('target' in action ? this.measureCenter(action.target) : null) ?? this.cursorPos;
+        this.cursorPos = point ?? ('target' in action ? this.measureCenter(action.target, action.type === 'select' ? action.value : undefined) : null) ?? this.cursorPos;
         this.set({ busy: true, cursorVisible: false });
         // The viewer already performed the gesture. Commit the script without replaying their typing/drag.
         const ok = this.commit(sc, true);
@@ -936,11 +938,11 @@ export class DemoController {
       if (!(await this.wait(plan.gestureMs, gen))) return false;
     } else if ('target' in a) {
       if (!(await this.leadTo(sc, a.target, gen))) return false;
-      if (!(await this.frameTo(a.target, gen))) return false;
+      if (!(await this.frameTo(a.target, gen, a.type === 'select' ? a.value : undefined))) return false;
       if (reduced) {
         if (!(await this.wait(plan.gestureMs, gen))) return false;
       } else {
-        const pt = opts.clickPoint ?? this.measureCenter(a.target);
+        const pt = opts.clickPoint ?? this.measureCenter(a.target, a.type === 'select' ? a.value : undefined);
         if (opts.moveCursor && pt) {
           this.set({ cursorVisible: true });
           if (!(await this.moveCursor(pt, gen, plan.cursorMs))) return false;
@@ -1027,10 +1029,11 @@ export class DemoController {
    * 操作目标不完整地在画面里时（被镜头推到画面外、被滚动区遮住），请求镜头把它一起框进来，等镜头到位。
    * 用户自己缩放平移时不动（尊重用户的视图）；目标根本不在当前画面里时交给 leadTo / 不处理。
    */
-  private async frameTo(target: string, gen: number): Promise<boolean> {
+  private async frameTo(target: string, gen: number, choice?: string): Promise<boolean> {
     const root = this.stageEl;
     if (!root || root.dataset.userZoom) return true;
-    const el = root.querySelector<HTMLElement>(`[data-jcontrol="${CSS.escape(target)}"]`) ?? root.querySelector<HTMLElement>(`[data-jid="${CSS.escape(target)}"]`);
+    const el = controlTarget(root, target, choice);
+    if (el && choice != null) revealControlChoice(el);
     if (!el || fullyVisible(el, root)) return true;
     this.set({ leadFrame: target });
     return this.wait(this.reducedMotion ? 0 : TIMING.layerSwitch, gen);
@@ -1045,14 +1048,15 @@ export class DemoController {
     return progress => { const p = gesturePoint(start, end, progress); scroller.scrollLeft = p.x; scroller.scrollTop = p.y; };
   }
 
-  private measureCenter(nodeId: string): { x: number; y: number } | null {
+  private measureCenter(nodeId: string, choice?: string): { x: number; y: number } | null {
     const root = this.stageEl;
     if (!root) return null;
-    const el = root.querySelector<HTMLElement>(`[data-jcontrol="${CSS.escape(nodeId)}"]`) ?? root.querySelector<HTMLElement>(`[data-jid="${CSS.escape(nodeId)}"]`);
+    const el = controlTarget(root, nodeId, choice);
     if (!el) return null;
-    const rr = root.getBoundingClientRect();
+    // Cursor and ripple live inside the rotated stage, just like the focus ring.
+    const rr = rectOf(root);
     const s = rr.width / root.offsetWidth || 1;
-    const r = el.getBoundingClientRect();
+    const r = rectOf(el);
     return { x: (r.left - rr.left + r.width / 2) / s, y: (r.top - rr.top + r.height / 2) / s };
   }
 

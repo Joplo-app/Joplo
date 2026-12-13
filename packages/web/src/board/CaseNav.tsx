@@ -1,3 +1,4 @@
+import { JAction } from '@/lib/juice';
 import { useBoardI18n } from '../i18n/board/context';
 /**
  * 演示页左栏（看板，D55 + Juice UI 同心色阶板与 RollingNumber）：
@@ -64,7 +65,7 @@ function WorkRow({ project, workId, index, active, onPick }: { project: Project;
   const hc = useHoverCard();
   return (
     <li>
-      <button
+      <JAction
         type="button"
         onClick={() => {
           if (!active) playJuiceSound('tap');
@@ -86,7 +87,7 @@ function WorkRow({ project, workId, index, active, onPick }: { project: Project;
             </span>
           ) : null}
         </span>
-      </button>
+      </JAction>
       <Popover open={!!hc.anchor} anchor={hc.anchor} onClose={hc.close} placement="right-start" width={288} label={o.title} testid={`work-card-${workId}`} onMouseEnter={hc.card.onMouseEnter} onMouseLeave={hc.card.onMouseLeave}>
         <WorkDetails project={project} workId={workId} index={index} />
       </Popover>
@@ -123,7 +124,7 @@ function OtherTag({ letter, status, tip, onClick, testid }: { letter: string; st
   const [tp, tipNode] = useTip(i18n.board.clickToSwitch(tip));
   return (
     <>
-      <button
+      <JAction
         type="button"
         onClick={() => {
           playJuiceSound('tap');
@@ -136,7 +137,7 @@ function OtherTag({ letter, status, tip, onClick, testid }: { letter: string; st
       >
         {letter}
         <StatusIcon status={status} size={11} labelPrefix={i18n.board.labelPrefix(letter)} />
-      </button>
+      </JAction>
       {tipNode}
     </>
   );
@@ -164,7 +165,7 @@ function CaseRow({ project, featureId, workId, caseId, active, onCase, onWorkCas
       data-active={active ? '' : undefined}
       {...hc.trigger}
     >
-      <button
+      <JAction
         type="button"
         onClick={() => {
           if (!active) playJuiceSound('tap');
@@ -176,13 +177,20 @@ function CaseRow({ project, featureId, workId, caseId, active, onCase, onWorkCas
         <span className="flex h-[18px] items-center">
           <StatusIcon status={own} size={16} labelPrefix={workId ? i18n.board.labelPrefix(letterOf(project, workId)) : ''} />
         </span>
-        <span className={cn('line-clamp-2 min-w-0 flex-1 text-[13.5px] leading-[18px] text-jb-fg', active && 'font-semibold')}>{c.title}</span>
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className={cn('line-clamp-2 text-[13.5px] leading-[18px] text-jb-fg', active && 'font-semibold')}>{c.title}</span>
+          {active && brief.expected && brief.expected !== c.title ? (
+            <span className="line-clamp-3 whitespace-normal text-[12px] leading-[17px] text-jb-muted [overflow-wrap:anywhere]" title={brief.expected}>
+              <span className="font-medium">{i18n.board.expected}</span> · {brief.expected}
+            </span>
+          ) : null}
+        </span>
         {brief.high ? (
           <span className="mt-px flex size-4 shrink-0 items-center justify-center rounded-full bg-[var(--juice-w12)] text-[10px] font-bold leading-none text-jb-fg" title={i18n.board.highPriority} aria-label={i18n.board.highPriority} data-testid={`case-${caseId}-high`}>
             !
           </span>
         ) : null}
-      </button>
+      </JAction>
       {tags.map((t) => (
         <OtherTag key={t.workId} letter={t.letter} status={t.status} tip={t.tip} onClick={() => onWorkCase(t.workId)} testid={`case-${caseId}-${t.workId}`} />
       ))}
@@ -195,7 +203,7 @@ function CaseRow({ project, featureId, workId, caseId, active, onCase, onWorkCas
             <p className={cn('mt-0.5', brief.expected ? 'text-jb-fg' : 'italic text-jb-faint')}>{brief.expected ?? i18n.board.expectedNotWritten}</p>
           </div>
           {card.map((r) => (
-            <button
+            <JAction
               key={r.workId}
               type="button"
               onClick={() => {
@@ -212,7 +220,7 @@ function CaseRow({ project, featureId, workId, caseId, active, onCase, onWorkCas
                 <StatusIcon status={r.status} size={13} withLabel className="text-[12px]" />
                 <span className="line-clamp-2 text-[12px] leading-[17px] text-jb-muted">{r.detail}</span>
               </span>
-            </button>
+            </JAction>
           ))}
         </div>
       </Popover>
@@ -283,7 +291,7 @@ export function CaseNav({
           <ul className="flex flex-col gap-1">
             {loose.map((s) => (
               <li key={s.id}>
-                <button
+                <JAction
                   type="button"
                   onClick={() => {
                     playJuiceSound('tap');
@@ -298,7 +306,7 @@ export function CaseNav({
                   )}
                 >
                   {s.name}
-                </button>
+                </JAction>
               </li>
             ))}
           </ul>
@@ -306,7 +314,7 @@ export function CaseNav({
       ) : null}
       <div className="min-h-4 flex-1" />
       {workId ? (
-        <button
+        <JAction
           type="button"
           onClick={() => {
             playJuiceSound('pop');
@@ -326,7 +334,7 @@ export function CaseNav({
           </span>
           <span className="flex-1" />
           <span className="hidden font-jb-mono text-[11px] text-jb-faint min-[1440px]:inline">joplo check</span>
-        </button>
+        </JAction>
       ) : null}
     </div>
   );

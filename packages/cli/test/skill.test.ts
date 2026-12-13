@@ -44,6 +44,43 @@ test('版本读取支持升级后的 package.json，不写死', async () => {
 test.each([['authring', 'authoring'], ['selction', 'selection'], ['publsh', 'publish'], ['CHECK', 'check']])('未知主题 %s 给出最近的 %s，退出 2', async (input, suggestion) => {
   const r = await run(['skill', input]); expect(r.code).toBe(2); expect(r.stdout).toContain(suggestion); expect(r.stdout).toContain('npx joplo skill');
 });
+test('按章节列目录和读取引擎指南，保留代码及子节并在下一同级或上级标题前停止', async () => {
+  const help = await run(['skill', '--help']);
+  expect(help.code).toBe(0);
+  expect(help.stdout).toContain('--sections');
+  expect(help.stdout).toContain('--section <heading>');
+  const index = await run(['skill', 'authoring', '--sections']);
+  expect(index.code).toBe(0);
+  expect(index.stdout.trimEnd().split('\n').every(line => /^#{2,6} .+/.test(line))).toBe(true);
+  expect(index.stdout).toContain('### Minimal standalone work\n');
+  const excerpt = await run(['skill', 'authoring', '--section', 'mInImAl standalone']);
+  expect(excerpt.code).toBe(0);
+  expect(excerpt.stdout).toMatch(/^### Minimal standalone work\n/);
+  expect(excerpt.stdout).toContain('export default work(');
+  expect(excerpt.stdout).not.toContain('### Migrating');
+  expect(await run(['skill', 'authoring', '--section', '### Minimal standalone work'])).toEqual(excerpt);
+  const parent = await run(['skill', 'authoring', '--section', 'Works → slices']);
+  expect(parent.stdout).toContain(excerpt.stdout);
+  expect(parent.stdout).toContain('### Minimal feature review');
+  expect(parent.stdout).not.toContain('## Start from the project');
+});
+test('缺失、歧义、冲突的段落参数均可恢复，不能触发安装', async () => {
+  const dir = await temp();
+  for (const args of [
+    ['--sections'], ['--section', 'foo'], ['authoring', '--section'], ['authoring', '--section', '   '],
+    ['authoring', '--section', 'missing'], ['authoring', '--sections', '--section', 'Minimal standalone'],
+    ['authoring', '--section', 'Minimal standalone', '--section', 'Minimal feature'],
+    ['install', dir, '--sections'], ['install', dir, '--section', 'Minimal standalone'],
+  ]) {
+    const result = await run(['skill', ...args]);
+    expect(result.code, args.join(' ')).toBe(2);
+    expect(result.stdout).toMatch(/^USAGE .*--section/);
+  }
+  await expect(stat(join(dir, '.claude'))).rejects.toMatchObject({ code: 'ENOENT' });
+  const ambiguous = await run(['skill', 'authoring', '--section', 'Minimal']);
+  expect(ambiguous.code).toBe(2);
+  expect(ambiguous.stdout).toMatch(/^USAGE .*Ambiguous.*Minimal standalone work.*Minimal feature review.*authoring --sections/);
+});
 const feedbackPath = (dir: string) => join(dir, '.claude/skills/joplo-feedback/SKILL.md');
 test('安装与官方技能同源的两个技能（真实哈希），重复运行字节和 mtime 均不变', async () => {
   const dir = await temp(); const r = await run(['skill', 'install', dir]); expect(r.code).toBe(0);

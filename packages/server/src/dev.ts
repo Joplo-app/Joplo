@@ -1,3 +1,4 @@
+import sharedModules from '@joplo-app/web/shared-modules.json' with { type: 'json' };
 import { PluginKeyStore } from './plugin-keys.ts';
 import { binaryAssets } from './binary-assets.ts';
 import { inlineResources, referencedResources } from './local-resources.ts';
@@ -978,7 +979,8 @@ export async function createHub(opts: HubOptions = {}): Promise<Hub> {
         web.mode === 'dist'
           ? { noDiscovery: true, include: [] }
           : {
-              include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-dev-runtime', 'react/jsx-runtime', 'motion', 'motion/react', 'roughjs', 'lucide-react', 'clsx', 'tailwind-merge', 'modern-screenshot', '@tokenroll/juice/primitives', '@tokenroll/juice/core', '@joplo-app/core > zod'],
+              // A lazy plugin import must not trigger a second optimize pass and reload a live board.
+              include: [...Object.keys(sharedModules), 'motion', 'motion/react', 'roughjs', 'lucide-react', 'clsx', 'tailwind-merge', 'modern-screenshot', '@tokenroll/juice/primitives', '@tokenroll/juice/core', '@joplo-app/core > zod'],
             },
       server: {
         host: '127.0.0.1',

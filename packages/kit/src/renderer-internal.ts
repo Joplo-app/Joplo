@@ -6,6 +6,10 @@
 import type { ReactNode } from 'react';
 import { rendererHost as host, type RendererContext, type RendererServices } from './renderer.ts';
 
+/** The host can suppress subtitles in a player, export or local exploration.
+ * First-party components may skip a repeated line only while it is displayed. */
+export type StageHud = { visibleSubtitle?: string };
+export const useStageContext = (): RendererContext & StageHud => host().useCtx();
 export const useR: RendererServices['useR'] = (...args) => host().useR(...args);
 export const useStroke = () => host().useStroke();
 export const useLook = () => host().useLook();

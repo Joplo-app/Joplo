@@ -20,7 +20,7 @@ import { fetchLocalReview, refreshLocalToken, subscribeReview, writeLocalReviewE
 import { captureReviewDraft, localReviewCommand, localReviewTitle, localReviewUpdates, readReviewDraft, reconcileReviewDraft, reviewDraftKey, saveReviewDraft, type ReviewDraft } from './review-model';
 import { readReviewPosition, saveReviewPosition } from './review-position';
 
-/** 跨页面保留草稿的位置；基于 Juice v0.2.0 CornerSnapOrb（自由边界拖拽 + 触觉音效）、Textarea、CopySnippet 与舒展 Collapsible。 */
+/** 跨页面保留草稿的位置；基于 Juice CornerSnapOrb（自由边界拖拽 + 触觉音效）、Textarea、CopySnippet 与舒展 Collapsible。 */
 export function LocalReview({ projectId, project, workId, context, version, enabled, completed, onOpen, onJump, approvable = true }: {
   projectId: string; project: Project; workId: string; context: LocalReviewLocation | null;
   version: number; enabled: boolean; completed: boolean; onOpen: () => void;

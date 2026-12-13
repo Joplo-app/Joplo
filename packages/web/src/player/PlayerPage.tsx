@@ -1,3 +1,4 @@
+import { JAction } from '@/lib/juice';
 import { AuthorLink, type Author } from '../site/author';
 import { PlaygroundNotice } from './PlaygroundNotice';
 import { projectThemes } from '@joplo-app/core/runtime';
@@ -42,7 +43,7 @@ import { Overlay } from './Overlay';
 import { StageViewport, type StageWatermark } from './StageViewport';
 import { resolveLook, type AppearanceFont, type AppearanceStroke } from '../renderer/appearance';
 import { AudioLines, PanelLeftOpen } from 'lucide-react';
-import { Alert, Separator, playJuiceSound } from '@tokenroll/juice/primitives';
+import { AppHeader, Alert, Separator, playJuiceSound } from '@tokenroll/juice/primitives';
 import { Btn, DirectorTag, Kbd, MenuButton, Segmented, Switch, useWidth, type MenuEntry } from './controls';
 import { SHORTCUTS } from './states';
 import { fullscreenBarCollapse } from './controls-fit';
@@ -82,7 +83,7 @@ export function Brand({ onClick, href }: { onClick?: () => void; href?: string }
       </a>
     );
   return (
-    <button
+    <JAction
       type="button"
       onClick={() => {
         if (onClick) {
@@ -95,16 +96,16 @@ export function Brand({ onClick, href }: { onClick?: () => void; href?: string }
       data-testid="brand"
     >
       <JoploLogo height={28} />
-    </button>
+    </JAction>
   );
 }
 
 export function TopBar({ children, right }: { children?: ReactNode; right?: ReactNode }) {
   return (
-    <header className="jb-topbar-surface flex h-[52px] shrink-0 items-center gap-3 px-4 font-jb text-jb-fg" data-testid="topbar">
+    <AppHeader className="jb-topbar-surface flex justify-start h-[52px] shrink-0 items-center gap-3 px-4 font-jb text-jb-fg" data-testid="topbar">
       {children}
       {right ? <div data-topbar-actions="" className="ml-auto flex shrink-0 items-center gap-2">{right}</div> : null}
-    </header>
+    </AppHeader>
   );
 }
 
@@ -129,7 +130,7 @@ function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
               chevron={<ChevronsUpDown className="size-3.5 text-jb-faint" aria-hidden />}
             />
           ) : c.onClick ? (
-            <button
+            <JAction
               type="button"
               onClick={() => {
                 playJuiceSound('tap');
@@ -139,7 +140,7 @@ function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
               className="jb-focus truncate rounded-[10px] px-2.5 py-1.5 font-medium transition-[background-color,transform] duration-150 hover:bg-[var(--juice-w6)] active:scale-[0.97]"
             >
               {c.label}
-            </button>
+            </JAction>
           ) : (
             <span data-testid={c.testid} className="truncate px-2 font-medium">
               {c.label}
@@ -182,7 +183,7 @@ function Chip({ chip, width, onClick, testid, kind }: { chip: TimelineChip; widt
   const cur = chip.state === 'current';
   return (
     <li className="flex shrink-0">
-      <button
+      <JAction
         type="button"
         onClick={() => {
           playJuiceSound('tick');
@@ -227,7 +228,7 @@ function Chip({ chip, width, onClick, testid, kind }: { chip: TimelineChip; widt
             {chip.label}
           </span>
         ) : null}
-      </button>
+      </JAction>
       {tipNode}
     </li>
   );
@@ -303,7 +304,7 @@ function Dock({ snap, scenario, ctl, speed, onSpeed, L, zoom, voice, extra }: { 
       <Divider />
       {scenario ? L.compactTimeline ? <CompactTimeline snap={snap} scenario={scenario} ctl={ctl} /> : <Timeline snap={snap} scenario={scenario} ctl={ctl} currentW={L.currentStepW} /> : <div className="flex-1" />}
       {hasRightControls ? (
-        <div className="flex h-9 shrink-0 items-center gap-0.5 rounded-[12px] bg-[var(--juice-w6)] p-[3px]">
+        <div data-dock-tools="" className="flex h-9 shrink-0 items-center gap-0.5 rounded-[12px] bg-[var(--juice-w6)] p-[3px]">
           {extra}
           {voice}
           {onSpeed ? (
@@ -449,7 +450,7 @@ function LayerTabs({ layers, viewLayer, director, onLayer, onDirector, onReplay 
               if (!g) return null;
               const opens = g.openWidth > g.width;
               return (
-                <button
+                <JAction
                   key={t.id}
                   type="button"
                   role="tab"
@@ -472,7 +473,7 @@ function LayerTabs({ layers, viewLayer, director, onLayer, onDirector, onReplay 
                   <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
                     <TabFace t={t} cameraLabel={i18n.player.directorShot} />
                   </span>
-                </button>
+                </JAction>
               );
             })}
           </div>
@@ -558,6 +559,7 @@ export function PlayerPage(p: PlayerPageProps) {
   const { ctl, snap, project } = p;
   ctl.i18n = i18n;
   const L = useBoardLayout();
+  const small = useViewportWidth() < 700;
   const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null);
   const [altDown, setAltDown] = useState(false);
   // 快捷键面板（?）、窄屏浮出的完整左栏（[）：只在本页，不写进网址
@@ -586,13 +588,16 @@ export function PlayerPage(p: PlayerPageProps) {
   const inspecting = altDown || !!p.inspectMode;
   const state = snap.state;
   const scenario = snap.view === 'stage' ? ctl.scenario() : null;
-  const next = ctl.nextStep();
+  // A local override can show a different outcome from the frozen script.
+  // Keep its position in the transport, but never narrate it over that outcome.
+  const scripted = snap.playground?.effects.length ? null : scenario;
+  const next = scripted ? ctl.nextStep() : null;
   const nextTargetId = next && 'target' in next.action ? next.action.target : null;
   // 字幕（D97）：画面底部正中，正在说的话；步骤标题条：左上角弹出再收成小圆点。都按正在播放的一步，否则刚执行完的一步
   const pos = state?.position ?? 0;
   const shownPos = scenario ? shownIndex(scenario, pos, snap.activeStep) : 0;
-  const subtitle = spokenSubtitleFor(scenario, pos, snap.activeStep, i18n, project);
-  const stepTitle = stepTitleFor(scenario, pos, snap.activeStep, state?.completed ?? null, i18n);
+  const subtitle = spokenSubtitleFor(scripted, pos, snap.activeStep, i18n, project);
+  const stepTitle = stepTitleFor(scripted, pos, snap.activeStep, state?.completed ?? null, i18n);
   const narrating = snap.narration && subtitle && snap.narration.position === subtitle.index ? { waiting: !!snap.narration.waiting, fallback: !!snap.narration.fallback } : null;
   // 观众阅读器：CC 字幕开关（仅隐藏字幕画面，不影响朗读/导出）与按需只读「来源与证据」抽屉
   const [ccOn, toggleCc] = useSubtitlesEnabled();
@@ -761,6 +766,7 @@ export function PlayerPage(p: PlayerPageProps) {
         >
           {(size) => (
             <Stage
+              visibleSubtitle={ccOn ? subtitle?.text : undefined}
               viewportOverride={device === 'mobile' ? null : size}
               project={project}
               state={state!}
@@ -791,7 +797,7 @@ export function PlayerPage(p: PlayerPageProps) {
                 ctl.setStageEl(el);
                 setStageEl(el);
               }}
-              overlay={<Overlay snap={snap} stage={stageEl} nextTargetId={nextTargetId} setCursorEl={ctl.setCursorEl} onBackToDemo={() => ctl.backToDemo()} onDismiss={() => ctl.dismissNotice()} />}
+              overlay={<Overlay nextChoice={next?.action.type === 'select' ? next.action.value : undefined} snap={snap} stage={stageEl} nextTargetId={nextTargetId} setCursorEl={ctl.setCursorEl} onBackToDemo={() => ctl.backToDemo()} onDismiss={() => ctl.dismissNotice()} />}
             />
           )}
         </StageViewport>
@@ -930,7 +936,7 @@ export function PlayerPage(p: PlayerPageProps) {
     );
 
   return (
-    <div ref={rootRef} data-juice-scope="" className="relative flex h-full flex-col overflow-hidden bg-jb-app font-jb text-jb-fg" data-view={snap.view} data-layout={L.wide ? 'wide' : L.rail ? 'rail' : 'narrow'}>
+    <div ref={rootRef} data-juice-scope="" className="relative flex h-full flex-col overflow-hidden bg-jb-app font-jb text-jb-fg" data-view={snap.view} data-small={small || undefined} data-layout={L.wide ? 'wide' : L.rail ? 'rail' : 'narrow'}>
       <TopBar
         right={
           <>
@@ -954,18 +960,20 @@ export function PlayerPage(p: PlayerPageProps) {
           </>
         }
       >
+        {small && <Btn data-rail="" icon={<PanelLeftOpen className="size-4" />} label={i18n.player.expandSidebar} iconOnly
+          variant="ghost" size={36} selected={railOpen} onClick={() => setRailOpen(v => !v)} data-testid="rail-open" />}
         <Brand onClick={p.onBrand} href={p.brandHref} />
         <Separator orientation="vertical" style={{ height: 18, alignSelf: 'center', opacity: 0.75 }} />
-        <Breadcrumbs crumbs={p.crumbs} />
+        {!small && <Breadcrumbs crumbs={p.crumbs} />}
       </TopBar>
       <div className="flex min-h-0 flex-1">
-        {L.rail ? (
+        {small ? null : L.rail ? (
           // 窄屏（< 1100）：左栏收成 56px 竖条；点竖条或按 [ 浮出完整左栏，选完自动收回
           <aside className="jb-sidebar-surface flex w-14 shrink-0 flex-col items-center gap-1 overflow-y-auto py-3" data-testid="left-nav" data-rail="">
             <Btn icon={<PanelLeftOpen className="size-4" />} label={i18n.player.expandSidebar} kbd="[" iconOnly variant="ghost" size={32} sound="tap" selected={railOpen} onClick={() => setRailOpen((v) => !v)} data-testid="rail-open" tipPlacement="bottom-start" />
-            <button type="button" className="flex w-full flex-1 flex-col items-center gap-1 pt-1" onClick={() => setRailOpen(true)} aria-label={i18n.player.expandSidebar}>
+            <JAction className="flex w-full flex-1 flex-col items-center justify-start gap-1 pt-1" onClick={() => setRailOpen(true)} aria-label={i18n.player.expandSidebar}>
               {p.navRail}
-            </button>
+            </JAction>
           </aside>
         ) : (
           <aside className="jb-sidebar-surface flex shrink-0 flex-col overflow-y-auto px-3 py-4" style={{ width: L.navWidth }} data-testid="left-nav">
@@ -974,7 +982,7 @@ export function PlayerPage(p: PlayerPageProps) {
         )}
         {L.rail && railOpen ? (
           <aside
-            className="j-floating-pop jb-pop absolute bottom-3 left-[64px] top-[60px] z-30 flex w-[280px] flex-col overflow-y-auto rounded-[20px] px-3 py-4"
+            className="j-floating-pop jb-pop absolute bottom-3 left-2 min-[700px]:left-[64px] top-[60px] z-30 flex w-[280px] flex-col overflow-y-auto rounded-[20px] px-3 py-4"
             data-testid="left-nav-float"
             onClickCapture={(e) => {
               // 选完自动收回（点到了按钮）
@@ -984,7 +992,7 @@ export function PlayerPage(p: PlayerPageProps) {
             {p.nav}
           </aside>
         ) : null}
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden px-4 py-3" data-inspecting={inspecting ? '' : undefined}>
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden p-2 min-[700px]:gap-3 min-[700px]:px-4 min-[700px]:py-3" data-inspecting={inspecting ? '' : undefined}>
           {p.banner}
           {snap.playbackError ? (
             <div className="shrink-0" data-testid="playback-error">

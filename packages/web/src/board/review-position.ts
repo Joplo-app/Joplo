@@ -3,7 +3,8 @@ export type ReviewPoint = { x: number; y: number };
 export type ReviewBounds = { width: number; height: number; controlWidth: number; controlHeight: number };
 export const REVIEW_POSITION_KEY = 'joplo.review.position';
 export const REVIEW_DRAG_THRESHOLD = 6;
-export const DEFAULT_REVIEW_POSITION: ReviewPoint = { x: 1, y: 0.5 };
+// Keep the center of the stage free for controls and values, especially on phones.
+export const DEFAULT_REVIEW_POSITION: ReviewPoint = { x: 1, y: 0 };
 const unit = (n: number) => Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
 function axis(size: number, control: number) {
   const available = Math.max(0, size - control);

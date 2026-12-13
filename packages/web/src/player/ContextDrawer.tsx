@@ -1,3 +1,4 @@
+import { JAction } from '@/lib/juice';
 import { useEffect } from 'react';
 import { BookOpen, ExternalLink, X } from 'lucide-react';
 import type { EvidenceKind, ResolvedContextEvidence, TestStatus, ViewerContextSnapshot } from '@joplo-app/core/runtime';
@@ -143,7 +144,7 @@ export function ContextDrawer({
           <BookOpen className="size-4 text-jb-muted" aria-hidden />
           <h2 className="text-[14.5px] font-bold">{L.drawerTitle}</h2>
         </div>
-        <button
+        <JAction
           type="button"
           onClick={onClose}
           aria-label={L.close}
@@ -151,7 +152,7 @@ export function ContextDrawer({
           className="jb-focus rounded-[8px] p-1 text-jb-muted hover:bg-[var(--juice-w10)] hover:text-jb-fg"
         >
           <X className="size-4" />
-        </button>
+        </JAction>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3.5">

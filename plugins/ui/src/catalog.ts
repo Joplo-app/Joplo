@@ -4,7 +4,7 @@
  *
  * 目录是唯一来源：@joplo-app/plugin-ui 的导出、同包 runtime 的实现、COMPONENT_DOCS 都必须与 COMPONENT_TYPES 一致
  * （packages/core/test/catalog.test.ts 与渲染器的类型检查保证）。目录之外的名称在编译时报错，不会被静默渲染。
- * 只换词汇，不换渲染：运行时不引入 Mantine，仍由 Joplo 渲染成低保真风格。
+ * 运行时用 Juice 渲染标准控件，作品仍沿用原有属性。
  */
 
 /** HTML 兜底标签（不可操作）；`a` 在 INTERACTIVE 里。目录之外的标签（br、img、button、input…）报 UNKNOWN_COMPONENT。 */
@@ -46,7 +46,7 @@ const STRUCTURE = [
 const INTERACTIVE = [
   'Button', 'ActionIcon', 'CloseButton', 'Anchor', 'a', 'NavLink', 'Burger',
   'TextInput', 'PasswordInput', 'NumberInput', 'Textarea', 'Select', 'MultiSelect', 'Checkbox', 'Radio.Group', 'Switch',
-  'SegmentedControl', 'FileInput', 'Tabs', 'Compare', 'Tabs.Tab', 'Accordion.Control', 'Pagination', 'PromptInput', 'Terminal.Input',
+  'SegmentedControl', 'FileInput', 'Tabs', 'ChangeSequence', 'DecisionMap', 'Compare', 'Tabs.Tab', 'Accordion.Control', 'Pagination', 'PromptInput', 'Terminal.Input',
   'Artifact.Ref',
   // 产品界面（D68）
   'Menu.Item', 'TabBar',
@@ -60,7 +60,7 @@ export const INTERACTIVE_TYPES: ReadonlySet<string> = new Set<string>(INTERACTIV
 /** 可接收输入值；type/select/toggle 动作写入 state.inputs[nodeId]。 */
 export const VALUE_TYPES: ReadonlySet<string> = new Set<string>([
   'TextInput', 'PasswordInput', 'NumberInput', 'Textarea', 'Select', 'MultiSelect', 'Checkbox', 'Radio.Group', 'Switch',
-  'SegmentedControl', 'FileInput', 'Tabs', 'Compare', 'Accordion', 'Pagination', 'PromptInput', 'Terminal.Input', 'TabBar',
+  'SegmentedControl', 'FileInput', 'Tabs', 'ChangeSequence', 'DecisionMap', 'Compare', 'Accordion', 'Pagination', 'PromptInput', 'Terminal.Input', 'TabBar',
 ]);
 
 /**
@@ -107,6 +107,8 @@ export const COMPONENT_DOCS: Record<ComponentType, string> = {
   Avatar: 'name (shows first character), src, color, radius, size',
   Image: 'src={asset("./photo.jpg")} (embeds a project image), alt, h, w, radius, fit: cover|contain|fill (default cover), position (e.g. "center 20%"); other src values draw a placeholder with alt',
   'Image.Region': 'Direct child of Image. Give the anchor an id and rect={[x, y, width, height]} in original-image fractions. Optional label names the region for focus cues.',
+  ChangeSequence: 'id, question, fields {key: {label,initial}}, steps [{key,action,set,reason?,code?}], optional value/defaultValue. Select a step to inspect before and after. Spread changes(spec) in work() for automatic playback.',
+  DecisionMap: 'id, question, condition, action, optional invariant, options (2–4 {value,label,result,reason?,code?}), optional value/defaultValue. Select one path, keeping all outcomes visible. Spread decision(spec) in work() for automatic playback.',
   Compare: 'id, value or defaultValue, mode="auto" | "side-by-side" | "toggle". Compare two direct Compare.Side children. Auto uses side-by-side at the stage sm breakpoint. select(id, value) or the segmented buttons switch the active side.',
   'Compare.Side': 'value (unique string), label, children. Both sides occupy the same grid cell in toggle mode so switching preserves height.',
   ThemeIcon: 'color, variant, size, radius; one character as child',
@@ -257,6 +259,16 @@ export const COMPONENT_EXAMPLES: Partial<Record<ComponentType, string>> = {
   KeyValue: `<KeyValue withDivider total items={[{ label: 'Seats', value: '5 × $9' }, { label: 'Tax', value: '$4.50' }, { label: 'Total', value: $.data.total }]} />`,
   Arrow: `<Board><Box id="job" pos="absolute" left={160} top={120} w={120} h={64}>Job</Box>
   <Arrow from="job" to="job" label="Retry on timeout" /></Board>`,
+  ChangeSequence: `<ChangeSequence id="stock" question="When does availability drop?"
+  fields={{ free: { label: 'Available', initial: 2 }, held: { label: 'Reserved', initial: 0 } }}
+  steps={[
+    { key: 'hold', action: 'Reserve one', set: { free: 1, held: 1 } },
+    { key: 'pay', action: 'Pay', set: { held: 0 } },
+  ]} />`,
+  DecisionMap: `<DecisionMap id="retry" question="Will retry send twice?" condition="The first write succeeded" action="Retry" options={[
+  { value: 'newKey', label: 'New key', result: 'Two messages' },
+  { value: 'reuse', label: 'Same key', result: 'One message', reason: 'The server returns the saved response.' },
+]} />`,
   Compare: `<Compare id="policy" value={$.ui.pick} defaultValue="a">
   <Compare.Side value="a" label="Keep draft"><Text>Draft preserved</Text></Compare.Side>
   <Compare.Side value="b" label="Clear draft"><Text>Draft cleared</Text></Compare.Side>

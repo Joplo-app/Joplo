@@ -1,3 +1,4 @@
+import { JAction } from '@/lib/juice';
 import { entryForWork } from '../runtime/views';
 import { projectThemes } from '@joplo-app/core/runtime';
 import { tabTitle } from '../player/states';
@@ -30,7 +31,7 @@ import { scenariosOf } from '../runtime/views';
 import type { StageTheme } from '../renderer/rough';
 import { Brand, JOPLO_SITE_URL, PlayerPage, TopBar } from '../player/PlayerPage';
 import { ArrowRight, CirclePlay, Link } from 'lucide-react';
-import { Separator, playJuiceSound } from '@tokenroll/juice/primitives';
+import { AppHeader, AppShell, Separator, playJuiceSound } from '@tokenroll/juice/primitives';
 import { Btn } from '../player/controls';
 import { JoploMark } from '../player/JoploMark';
 import { StageThumb } from '../player/StageThumb';
@@ -111,9 +112,10 @@ export function SiteHome({ project, onView, author }: { author?: Author | null; 
   const listTitle = works.some((w) => w.featureId === null) ? i18n.site.works : i18n.site.features;
   const look = { theme: project.theme, font: null, stroke: null };
   return (
-    <div data-juice-scope="" className="flex h-full flex-col overflow-hidden bg-jb-app font-jb text-jb-fg" data-testid="site-home">
+    <AppShell sidebarWidth={280} data-juice-scope="" className="flex h-full flex-col overflow-hidden bg-jb-app font-jb text-jb-fg" data-testid="site-home">
       <ThemeStyles themes={projectThemes(project)} />
       <TopBar right={<><AuthorLink author={author} /><LanguageMenu iconOnly={L.languageIconOnly} /></>}>
+        <AppHeader.MobileTrigger label={listTitle} />
         <Brand href={JOPLO_SITE_URL} />
         <Separator orientation="vertical" style={{ height: 18, flexShrink: 0, opacity: 0.75 }} />
         <span className="truncate px-2 text-[14px] font-medium" data-testid="site-name">
@@ -121,7 +123,7 @@ export function SiteHome({ project, onView, author }: { author?: Author | null; 
         </span>
       </TopBar>
       <div className="flex min-h-0 flex-1">
-        <aside className="jb-sidebar-surface flex w-[280px] shrink-0 flex-col overflow-y-auto px-3 py-4">
+        <AppShell.Sidebar mobileTitle={listTitle} className="jb-sidebar-surface overflow-y-auto px-3 py-4">
           <div className="flex items-baseline justify-between px-2 pb-1.5 pt-2 text-[12px]">
             <span className="font-semibold tracking-[1px] text-jb-muted">{listTitle}</span>
             <span className="text-jb-faint">{i18n.site.itemCount(works.length)}</span>
@@ -129,7 +131,7 @@ export function SiteHome({ project, onView, author }: { author?: Author | null; 
           <ul className="flex flex-col gap-1">
             {works.map((w) => (
               <li key={w.id}>
-                <button
+                <JAction
                   type="button"
                   onClick={() => {
                     playJuiceSound('tap');
@@ -139,14 +141,14 @@ export function SiteHome({ project, onView, author }: { author?: Author | null; 
                   data-testid={`site-feature-${w.id}`}
                 >
                   {w.title}
-                </button>
+                </JAction>
               </li>
             ))}
           </ul>
           <div className="flex-1" />
           <SiteFooter />
-        </aside>
-        <main className="min-w-0 flex-1 overflow-y-auto px-10 py-8">
+        </AppShell.Sidebar>
+        <AppShell.Main className="px-4 py-5 sm:px-8 sm:py-7 lg:px-10 lg:py-8">
           <div className="flex max-w-[1140px] flex-col gap-6">
             <div>
               <h1 className="text-[26px] font-bold leading-8 tracking-[-0.02em]">{project.name}</h1>
@@ -167,7 +169,7 @@ export function SiteHome({ project, onView, author }: { author?: Author | null; 
                     data-testid={`site-feature-row-${w.id}`}
                     data-independent-work={independentWork ? '' : undefined}
                   >
-                    <button
+                    <JAction
                       type="button"
                       onClick={() => {
                         playJuiceSound('tap');
@@ -201,9 +203,9 @@ export function SiteHome({ project, onView, author }: { author?: Author | null; 
               })}
             </section>
           </div>
-        </main>
+        </AppShell.Main>
       </div>
-    </div>
+    </AppShell>
   );
 }
 
@@ -212,7 +214,7 @@ function SiteSliceRow({ row, onPick }: { row: ChapterRow; onPick: () => void }) 
   const { t: i18n } = useI18n();
   return (
     <li>
-      <button
+      <JAction
         type="button"
         onClick={() => {
           if (!row.current) playJuiceSound('tap');
@@ -229,9 +231,14 @@ function SiteSliceRow({ row, onPick }: { row: ChapterRow; onPick: () => void }) 
         ) : (
           <CirclePlay className={cn('mt-0.5 size-4 shrink-0', row.current ? 'text-jb-fg' : 'text-jb-muted')} aria-hidden />
         )}
-        <span className={cn('line-clamp-2 min-w-0 flex-1 leading-5 [overflow-wrap:anywhere]', row.current && 'font-semibold')}>{row.title}</span>
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <span className={cn('line-clamp-2 leading-5', row.current && 'font-semibold')}>{row.title}</span>
+          {row.current && row.description && row.description !== row.title ? (
+            <span className="mt-1 line-clamp-3 text-[12px] leading-[17px] text-jb-muted" title={row.description}>{row.description}</span>
+          ) : null}
+        </span>
         <span className="shrink-0 font-jb-mono text-[11px] font-normal leading-5 text-jb-faint">{i18n.player.clock(row.ms)}</span>
-      </button>
+      </JAction>
     </li>
   );
 }
@@ -277,8 +284,8 @@ function SitePlayer({ project, play, navigate, branding, author }: { project: Pr
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-[14px]">
         <span>{i18n.site.featureNotFound}</span>
-        <button type="button" className="jb-focus rounded-[6px] text-jb-cloud underline" onClick={() => navigate({ kind: 'home' })}>
-          {i18n.site.goToHome}</button>
+        <JAction className="jb-focus rounded-[6px] text-jb-cloud underline" onClick={() => navigate({ kind: 'home' })}>
+          {i18n.site.goToHome}</JAction>
       </div>
     );
   const work = resolved.workId ? project.works[resolved.workId] : null;
@@ -383,7 +390,7 @@ function SitePlayer({ project, play, navigate, branding, author }: { project: Pr
           <ul className="flex flex-col gap-1">
             {siteScenarioRows(project, resolved.workId, snap.scenarioId, i18n).map((r) => (
               <li key={r.id}>
-                <button
+                <JAction
                   type="button"
                   onClick={() => {
                     if (!r.current) playJuiceSound('tap');
@@ -397,7 +404,7 @@ function SitePlayer({ project, play, navigate, branding, author }: { project: Pr
                   <CirclePlay className={cn('size-4 shrink-0', r.current ? 'text-jb-fg' : 'text-jb-muted')} aria-hidden />
                   <span className="min-w-0 flex-1 truncate">{r.name}</span>
                   <span className="shrink-0 text-[11px] font-normal text-jb-faint">{r.steps}</span>
-                </button>
+                </JAction>
               </li>
             ))}
           </ul>

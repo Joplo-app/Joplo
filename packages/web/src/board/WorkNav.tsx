@@ -1,3 +1,4 @@
+import { JAction } from '@/lib/juice';
 import { useBoardI18n } from '../i18n/board/context';
 /**
  * 独立作品的左栏（看板，D102 修订；方案 A「左栏章节清单」）：当前条目没有挂功能（entry.featureId === null）时，
@@ -24,7 +25,7 @@ function SliceItem({ row, onPick }: { row: ChapterRow; onPick: () => void }) {
   const { t: i18n } = useBoardI18n();
   return (
     <li>
-      <button
+      <JAction
         type="button"
         onClick={() => {
           if (!row.current) playJuiceSound('tap');
@@ -47,9 +48,12 @@ function SliceItem({ row, onPick }: { row: ChapterRow; onPick: () => void }) {
         )}
         <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
           <span className={cn('line-clamp-2 text-[13.5px] leading-[18px] text-jb-fg [overflow-wrap:anywhere]', row.current && 'font-semibold')}>{row.title}</span>
+          {row.current && row.description && row.description !== row.title ? (
+            <span className="line-clamp-3 text-[12px] leading-[17px] text-jb-muted [overflow-wrap:anywhere]" title={row.description}>{row.description}</span>
+          ) : null}
           <span className="truncate text-[12px] text-jb-muted">{i18n.board.sliceMeta(i18n.player.clock(row.ms), row.steps)}</span>
         </span>
-      </button>
+      </JAction>
     </li>
   );
 }

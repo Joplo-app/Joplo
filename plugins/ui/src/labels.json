@@ -1,4 +1,28 @@
 {
+ "ChangeSequence": {
+  "en": "State changes",
+  "zh-CN": "状态变化",
+  "zh-TW": "狀態變化",
+  "ja": "状態の変化",
+  "ko": "상태 변경",
+  "de": "Zustandsänderungen",
+  "fr": "Changements d’état",
+  "es": "Cambios de estado",
+  "pt-BR": "Mudanças de estado",
+  "ru": "Изменения состояния"
+ },
+ "DecisionMap": {
+  "en": "Decision paths",
+  "zh-CN": "分支对照",
+  "zh-TW": "分支比較",
+  "ja": "分岐の比較",
+  "ko": "분기 비교",
+  "de": "Entscheidungswege",
+  "fr": "Comparaison des choix",
+  "es": "Comparación de opciones",
+  "pt-BR": "Comparação de opções",
+  "ru": "Сравнение вариантов"
+ },
  "Accordion.Control": {
   "en": "Accordion heading",
   "zh-CN": "折叠标题",

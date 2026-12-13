@@ -40,8 +40,22 @@ it.each([[false, false], [true, false], [false, true], [true, true]])('bundles s
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-it('the shipped shared-module manifest matches the host React version', async () => {
+it('the shipped shared-module manifest matches the installed host packages', async () => {
   const { default: modules } = await import('@joplo-app/web/shared-modules.json', { with: { type: 'json' } });
   const requireHost = createRequire(path.join(locateWebAssets().webDir, 'package.json'));
   for (const [name, names] of Object.entries(modules)) expect(names).toEqual(Object.keys(requireHost(name)).filter(k => k !== 'default' && /^[A-Za-z_$][\w$]*$/.test(k)).sort());
+});
+
+it('shares exactly the Juice component modules used by the UI runtime', async () => {
+  const { default: modules } = await import('@joplo-app/web/shared-modules.json', { with: { type: 'json' } });
+  const { sharedControls } = await import('../../web/src/lib/juice-shared.ts');
+  const runtime = await import('../../../plugins/ui/src/juice.ts');
+  const controls = Object.entries(modules).filter(([name]) => name.startsWith('@tokenroll/juice/'));
+  expect(controls.map(([name]) => name).sort()).toEqual(Object.keys(sharedControls).sort());
+  expect(controls.flatMap(([, keys]) => keys).sort()).toEqual(Object.keys(runtime).sort());
+  for (const [name, keys] of controls) {
+    const exposed = sharedControls[name as keyof typeof sharedControls];
+    expect(Object.keys(exposed)).toEqual(keys);
+    expect(Object.values(exposed).every(Boolean)).toBe(true);
+  }
 });

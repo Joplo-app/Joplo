@@ -138,7 +138,10 @@ export function StageViewport({ viewport, notice, onDismiss, onBack, children, t
         ) : (
           <div data-testid="device-desktop" data-stage-size={`${size.width}x${size.height}`}>
             <div style={{ width: size.width * scale, height: size.height * scale, overflow: 'hidden' }}>
-              <div style={{ width: size.width, height: size.height, transform: `scale(${scale})`, transformOrigin: '0 0' }}>{children(size)}</div>
+              <div style={{ width: size.width, height: size.height, transform: `scale(${scale})`, transformOrigin: '0 0',
+                // Readable layouts can opt into reflow. Do not change authored coordinates or video frames.
+                '--jp-reading-zoom': !video && avail.w < 760 && avail.h > avail.w ? 0.92 / scale : 1,
+              } as React.CSSProperties}>{children(size)}</div>
             </div>
           </div>
         )}

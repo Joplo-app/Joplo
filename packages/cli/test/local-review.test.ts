@@ -140,7 +140,7 @@ it('--follow streams every option of the project, keeps going after one is appro
   await new Promise(r => setTimeout(r, 550));
   expect(ended).toBe(false);
   // A source edit closes the open round and opens a new one; the follower attaches by itself.
-  x.project.works['f.b']!.name = 'Revised'; x.hub.sync(x.dir, 'test-project', x.project);
+  x.project.works['f.b']!.title = 'Revised'; x.hub.sync(x.dir, 'test-project', x.project);
   await until(() => io.out.includes('source_changed'));
   const next = x.hub.state(x.dir, 'f.b').session;
   expect(next.id).not.toBe(b.id);
@@ -214,7 +214,7 @@ it('--once ignores closed rounds from source edits (the agent own work) and stil
   let ended = false;
   const result = followLocalReviews(x.dir, { json: true, once: true }, io.io).then(code => { ended = true; return code; });
   await until(() => io.err.includes('Following'));
-  x.project.works['f.b']!.name = 'Revised'; x.hub.sync(x.dir, 'test-project', x.project);
+  x.project.works['f.b']!.title = 'Revised'; x.hub.sync(x.dir, 'test-project', x.project);
   await until(() => io.out.includes('source_changed'));
   await new Promise(r => setTimeout(r, 550));
   expect(ended).toBe(false);
